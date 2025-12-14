@@ -8,6 +8,8 @@ class UserBase(BaseModel):
     username: str = Field(..., min_length=3, max_length=255)
     email: str = Field(..., description="Valid email address")
     role: str = Field(default="Agent", description="Role: Agent, Supervisor, Admin")
+    company_id: int = Field(..., description="Company ID the user belongs to")
+    department_id: int = Field(..., description="Department ID within the company")
 
 
 class UserCreate(UserBase):

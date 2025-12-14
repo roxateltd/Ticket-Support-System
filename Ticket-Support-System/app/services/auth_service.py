@@ -52,12 +52,14 @@ class AuthService:
                 username=user_data.username,
                 email=user_data.email,
                 password_hash=AuthService.hash_password(user_data.password),
-                role=user_data.role
+                role=user_data.role,
+                company_id=user_data.company_id,
+                department_id=user_data.department_id
             )
             db.add(db_user)
             db.commit()
             db.refresh(db_user)
-            logger.info(f"User registered: username={db_user.username}, role={db_user.role}")
+            logger.info(f"User registered: username={db_user.username}, role={db_user.role}, company_id={db_user.company_id}, department_id={db_user.department_id}")
             return db_user
         except Exception as e:
             db.rollback()

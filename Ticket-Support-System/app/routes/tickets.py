@@ -28,22 +28,39 @@ async def list_tickets(
     department: Optional[str] = None,
     priority: Optional[str] = None,
     search: Optional[str] = None,
+    user_department: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
-    """List all tickets with filtering and pagination"""
+    """List all tickets with filtering and pagination
+    
+    If user_department is provided, only tickets from that department are returned.
+    Otherwise, uses the optional department filter parameter.
+    """
     try:
         if limit > 100:
             limit = 100
         
-        tickets, total = TicketService.list_tickets(
-            db=db,
-            skip=skip,
-            limit=limit,
-            status=status,
-            department=department,
-            priority=priority,
-            search=search
-        )
+        # If user_department is provided, filter by that instead of department param
+        if user_department:
+            tickets, total = TicketService.list_tickets_by_department(
+                db=db,
+                user_department=user_department,
+                skip=skip,
+                limit=limit,
+                status=status,
+                priority=priority,
+                search=search
+            )
+        else:
+            tickets, total = TicketService.list_tickets(
+                db=db,
+                skip=skip,
+                limit=limit,
+                status=status,
+                department=department,
+                priority=priority,
+                search=search
+            )
         
         page = (skip // limit) + 1 if limit > 0 else 1
         

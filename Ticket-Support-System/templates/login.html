@@ -141,19 +141,79 @@
             align-items: center;
             justify-content: center;
         }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .tab-btn {
+            padding: 12px 20px;
+            background: none;
+            border: none;
+            color: #999;
+            font-weight: 600;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s ease;
+            font-size: 15px;
+        }
+
+        .tab-btn.active {
+            color: #007AFF;
+            border-bottom-color: #007AFF;
+        }
+
+        .tab-btn:hover {
+            color: #333;
+        }
+
+        .form-content {
+            display: none;
+        }
+
+        .form-content.active {
+            display: block;
+        }
+
+        .form-group select {
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 15px;
+            transition: all 0.3s ease;
+            box-sizing: border-box;
+            background-color: white;
+            cursor: pointer;
+        }
+
+        .form-group select:focus {
+            outline: none;
+            border-color: #007AFF;
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1);
+        }
     </style>
 </head>
 <body>
     <div class="login-container">
         <div class="login-header">
             <h1>🎫 Ticket Support</h1>
-            <p>Admin Login</p>
+            <p>Agent Access</p>
         </div>
 
         <div id="errorMessage" class="error-message"></div>
         <div id="successMessage" class="success-message"></div>
 
-        <form id="loginForm">
+        <div class="tabs">
+            <button type="button" class="tab-btn active" data-tab="login">Sign In</button>
+            <button type="button" class="tab-btn" data-tab="register">Create Account</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="loginForm" class="form-content active">
             <div class="form-group">
                 <label for="username">Username</label>
                 <input 
@@ -180,8 +240,76 @@
 
             <button type="submit" class="login-btn" id="loginBtn">
                 <div class="btn-content">
-                    <span class="loading-spinner" id="spinner"></span>
-                    <span id="btnText">Sign In</span>
+                    <span class="loading-spinner" id="loginSpinner"></span>
+                    <span id="loginBtnText">Sign In</span>
+                </div>
+            </button>
+        </form>
+
+        <!-- Registration Form -->
+        <form id="registerForm" class="form-content">
+            <div class="form-group">
+                <label for="reg-username">Username</label>
+                <input 
+                    type="text" 
+                    id="reg-username" 
+                    name="username" 
+                    required 
+                    placeholder="Choose a username"
+                    autocomplete="username"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="reg-email">Email</label>
+                <input 
+                    type="email" 
+                    id="reg-email" 
+                    name="email" 
+                    required 
+                    placeholder="Enter your email"
+                    autocomplete="email"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="reg-password">Password</label>
+                <input 
+                    type="password" 
+                    id="reg-password" 
+                    name="password" 
+                    required 
+                    placeholder="At least 8 characters"
+                    autocomplete="new-password"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="reg-company">Company</label>
+                <select id="reg-company" name="company_id" required>
+                    <option value="">Select your company</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="reg-department">Department</label>
+                <select id="reg-department" name="department_id" required>
+                    <option value="">Select your department</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="reg-role">Role</label>
+                <select id="reg-role" name="role">
+                    <option value="Agent">Agent</option>
+                    <option value="Supervisor">Supervisor</option>
+                </select>
+            </div>
+
+            <button type="submit" class="login-btn" id="registerBtn">
+                <div class="btn-content">
+                    <span class="loading-spinner" id="registerSpinner"></span>
+                    <span id="registerBtnText">Create Account</span>
                 </div>
             </button>
         </form>
@@ -190,11 +318,18 @@
     <script src="/static/js/app.js"></script>
     <script>
         const loginForm = document.getElementById('loginForm');
+        const registerForm = document.getElementById('registerForm');
         const loginBtn = document.getElementById('loginBtn');
-        const spinner = document.getElementById('spinner');
-        const btnText = document.getElementById('btnText');
+        const registerBtn = document.getElementById('registerBtn');
+        const loginSpinner = document.getElementById('loginSpinner');
+        const registerSpinner = document.getElementById('registerSpinner');
+        const loginBtnText = document.getElementById('loginBtnText');
+        const registerBtnText = document.getElementById('registerBtnText');
         const errorMsg = document.getElementById('errorMessage');
         const successMsg = document.getElementById('successMessage');
+        
+        const tabButtons = document.querySelectorAll('.tab-btn');
+        const formContents = document.querySelectorAll('.form-content');
 
         // Check if user is already logged in
         const token = localStorage.getItem('auth_token');
@@ -202,6 +337,73 @@
             window.location.href = '/';
         }
 
+        // Tab switching
+        tabButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                const tabName = button.getAttribute('data-tab');
+                
+                // Update active button
+                tabButtons.forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                
+                // Update visible form
+                formContents.forEach(form => form.classList.remove('active'));
+                if (tabName === 'login') {
+                    loginForm.classList.add('active');
+                } else {
+                    registerForm.classList.add('active');
+                }
+                
+                // Clear messages
+                errorMsg.style.display = 'none';
+                successMsg.style.display = 'none';
+            });
+        });
+
+        // Load companies on page load
+        async function loadCompanies() {
+            try {
+                const response = await fetch('/api/companies');
+                const companies = await response.json();
+                const companySelect = document.getElementById('reg-company');
+                
+                companies.forEach(company => {
+                    const option = document.createElement('option');
+                    option.value = company.id;
+                    option.textContent = company.name;
+                    companySelect.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Error loading companies:', error);
+            }
+        }
+
+        // Load departments when company changes
+        document.getElementById('reg-company').addEventListener('change', async (e) => {
+            const companyId = e.target.value;
+            const deptSelect = document.getElementById('reg-department');
+            
+            // Clear existing options except the first one
+            deptSelect.innerHTML = '<option value="">Select your department</option>';
+            
+            if (!companyId) return;
+            
+            try {
+                const response = await fetch(`/api/companies/${companyId}/departments`);
+                const departments = await response.json();
+                
+                departments.forEach(dept => {
+                    const option = document.createElement('option');
+                    option.value = dept.id;
+                    option.textContent = dept.name;
+                    deptSelect.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Error loading departments:', error);
+            }
+        });
+
+        // Login form handler
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             
@@ -211,8 +413,8 @@
             errorMsg.style.display = 'none';
             successMsg.style.display = 'none';
             loginBtn.disabled = true;
-            spinner.style.display = 'inline-block';
-            btnText.textContent = 'Signing in...';
+            loginSpinner.style.display = 'inline-block';
+            loginBtnText.textContent = 'Signing in...';
 
             try {
                 const response = await fetch('/api/auth/login', {
@@ -250,10 +452,74 @@
                 errorMsg.style.display = 'block';
             } finally {
                 loginBtn.disabled = false;
-                spinner.style.display = 'none';
-                btnText.textContent = 'Sign In';
+                loginSpinner.style.display = 'none';
+                loginBtnText.textContent = 'Sign In';
             }
         });
+
+        // Registration form handler
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const username = document.getElementById('reg-username').value;
+            const email = document.getElementById('reg-email').value;
+            const password = document.getElementById('reg-password').value;
+            const companyId = document.getElementById('reg-company').value;
+            const departmentId = document.getElementById('reg-department').value;
+            const role = document.getElementById('reg-role').value;
+
+            errorMsg.style.display = 'none';
+            successMsg.style.display = 'none';
+            registerBtn.disabled = true;
+            registerSpinner.style.display = 'inline-block';
+            registerBtnText.textContent = 'Creating...';
+
+            try {
+                const response = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        email: email,
+                        password: password,
+                        role: role,
+                        company_id: parseInt(companyId),
+                        department_id: parseInt(departmentId)
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    successMsg.textContent = 'Account created! Redirecting to login...';
+                    successMsg.style.display = 'block';
+                    
+                    // Clear form
+                    registerForm.reset();
+                    
+                    // Switch to login tab after 2 seconds
+                    setTimeout(() => {
+                        document.querySelector('[data-tab="login"]').click();
+                    }, 2000);
+                } else {
+                    errorMsg.textContent = data.detail || 'Registration failed';
+                    errorMsg.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Registration error:', error);
+                errorMsg.textContent = 'Connection error. Please try again.';
+                errorMsg.style.display = 'block';
+            } finally {
+                registerBtn.disabled = false;
+                registerSpinner.style.display = 'none';
+                registerBtnText.textContent = 'Create Account';
+            }
+        });
+
+        // Load companies on page load
+        loadCompanies();
     </script>
 </body>
 </html>

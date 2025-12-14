@@ -100,6 +100,45 @@ class TicketService:
             raise
     
     @staticmethod
+    def list_tickets_by_department(
+        db: Session,
+        user_department: str,
+        skip: int = 0,
+        limit: int = 10,
+        status: Optional[str] = None,
+        priority: Optional[str] = None,
+        search: Optional[str] = None
+    ) -> tuple[list[Ticket], int]:
+        """List tickets filtered by user's department"""
+        try:
+            query = db.query(Ticket).filter(Ticket.department == user_department)
+            
+            if status:
+                query = query.filter(Ticket.status == status)
+            if priority:
+                query = query.filter(Ticket.priority == priority)
+            if search:
+                query = query.filter(
+                    or_(
+                        Ticket.phone_number.ilike(f"%{search}%"),
+                        Ticket.title.ilike(f"%{search}%"),
+                        Ticket.customer_name.ilike(f"%{search}%")
+                    )
+                )
+            
+            # Get total count
+            total = query.count()
+            
+            # Get paginated results
+            tickets = query.order_by(desc(Ticket.created_at)).offset(skip).limit(limit).all()
+            
+            logger.info(f"Retrieved {len(tickets)} tickets for department '{user_department}' (total: {total})")
+            return tickets, total
+        except Exception as e:
+            logger.error(f"Error listing tickets by department: {str(e)}")
+            raise
+    
+    @staticmethod
     def update_ticket(db: Session, ticket_id: int, ticket_data: TicketUpdate) -> Ticket:
         """Update a ticket"""
         try:

@@ -2,6 +2,7 @@
 let currentPage = 1;
 const pageSize = 10;
 let currentFilters = {};
+let currentUserDepartmentId = null;
 
 // DOM Elements
 const ticketsTableBody = document.getElementById('ticketsTableBody');
@@ -19,6 +20,18 @@ const resetFilters = document.getElementById('resetFilters');
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
+    // Get current user's department from localStorage
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    currentUserDepartmentId = user.department_id;
+    
+    // Display user info
+    if (user.username) {
+        const userInfo = document.querySelector('.user-info');
+        if (userInfo) {
+            userInfo.innerHTML = `<span>👤 ${user.username} (${user.role})</span>`;
+        }
+    }
+    
     loadTickets();
     attachEventListeners();
 });
@@ -77,6 +90,11 @@ async function loadTickets() {
         const params = new URLSearchParams();
         params.append('skip', (currentPage - 1) * pageSize);
         params.append('limit', pageSize);
+
+        // If user has a department, filter by that department
+        if (currentUserDepartmentId) {
+            params.append('user_department', currentUserDepartmentId);
+        }
 
         if (searchInput.value) {
             params.append('search', searchInput.value);

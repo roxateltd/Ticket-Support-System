@@ -6,11 +6,12 @@ from pathlib import Path
 
 from app.config import settings
 from app.database import init_db
-from app.routes import tickets, auth, pages
+from app.routes import tickets, auth, pages, companies
 from app.utils.logger import logger
 # Import models to register them with SQLAlchemy
 from app.models.ticket import Ticket
 from app.models.user import User
+from app.models.company import Company, Department
 
 # Get the static directory path
 STATIC_DIR = Path(__file__).parent.parent / "static"
@@ -53,6 +54,7 @@ if STATIC_DIR.exists():
 app.include_router(pages.router)
 app.include_router(tickets.router)
 app.include_router(auth.router)
+app.include_router(companies.router)
 
 
 @app.get("/health")
