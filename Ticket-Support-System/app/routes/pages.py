@@ -35,3 +35,17 @@ async def login_page():
     """Serve the login page"""
     with open(TEMPLATE_DIR / "login.html", "r") as f:
         return f.read()
+
+
+@router.get("/register-company", response_class=HTMLResponse)
+async def register_company_page():
+    """Serve the company registration page"""
+    with open(TEMPLATE_DIR / "register_company.html", "r") as f:
+        return f.read()
+
+
+@router.get("/register-user", response_class=HTMLResponse)
+async def register_user_page():
+    """Serve the user registration page"""
+    with open(TEMPLATE_DIR / "register_user.html", "r") as f:
+        return f.read()
