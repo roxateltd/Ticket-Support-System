@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Support - Live Call</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .phone-container {
+            width: 100%;
+            max-width: 420px;
+            background: linear-gradient(135deg, #0f3460 0%, #1a1a2e 100%);
+            border-radius: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            padding: 40px 30px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 50px;
+            border: 3px solid #e94560;
+            min-height: 700px;
+        }
+        
+        .call-header {
+            text-align: center;
+            color: white;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .avatar {
+            width: 160px;
+            height: 160px;
+            background: linear-gradient(135deg, #e94560, #f1a208);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 80px;
+            box-shadow: 0 0 30px rgba(233, 69, 96, 0.6);
+            margin-bottom: 30px;
+        }
+        
+        .avatar.active {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                box-shadow: 0 0 30px rgba(233, 69, 96, 0.6);
+            }
+            50% {
+                box-shadow: 0 0 50px rgba(233, 69, 96, 0.9);
+            }
+        }
+        
+        .caller-name {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+        
+        .call-status {
+            font-size: 15px;
+            color: #00d4ff;
+            font-weight: 600;
+            letter-spacing: 1px;
+            margin-bottom: 25px;
+        }
+        
+        .call-duration {
+            font-size: 56px;
+            font-weight: bold;
+            color: #00ff00;
+            font-family: 'Courier New', monospace;
+            letter-spacing: 4px;
+            min-height: 70px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .waveform {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+            height: 50px;
+            align-items: flex-end;
+            margin-top: 25px;
+        }
+        
+        .wave-bar {
+            width: 5px;
+            background: linear-gradient(to top, #00d4ff, #0099cc);
+            border-radius: 2px;
+            animation: wave 0.6s ease-in-out infinite;
+        }
+        
+        .wave-bar:nth-child(1) { animation-delay: 0s; }
+        .wave-bar:nth-child(2) { animation-delay: 0.1s; }
+        .wave-bar:nth-child(3) { animation-delay: 0.2s; }
+        .wave-bar:nth-child(4) { animation-delay: 0.3s; }
+        .wave-bar:nth-child(5) { animation-delay: 0.4s; }
+        
+        @keyframes wave {
+            0%, 100% { height: 8px; }
+            50% { height: 40px; }
+        }
+        
+        .waveform.hidden {
+            display: none;
+        }
+        
+        .ticket-preview {
+            width: 100%;
+            background: rgba(0, 212, 255, 0.1);
+            border: 2px solid #00d4ff;
+            border-radius: 15px;
+            padding: 20px;
+            color: #00d4ff;
+            font-size: 13px;
+            line-height: 1.8;
+            max-height: 220px;
+            overflow-y: auto;
+            margin-top: 15px;
+        }
+        
+        .ticket-preview h4 {
+            color: #fff;
+            font-size: 14px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid #00d4ff;
+            padding-bottom: 8px;
+        }
+        
+        .ticket-field {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            padding: 4px 0;
+        }
+        
+        .ticket-field-label {
+            color: #0099ff;
+            font-weight: 600;
+        }
+        
+        .ticket-field-value {
+            color: #00ff00;
+            text-align: right;
+            max-width: 50%;
+            word-break: break-word;
+        }
+        
+        .ticket-field-value.empty {
+            color: #666;
+            font-style: italic;
+        }
+        
+        .controls {
+            width: 100%;
+            display: flex;
+            gap: 30px;
+            justify-content: center;
+            margin-top: auto;
+        }
+        
+        .btn-large {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: none;
+            font-size: 50px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+            font-weight: bold;
+        }
+        
+        .btn-large:hover:not(:disabled) {
+            transform: scale(1.15);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+        }
+        
+        .btn-large:active:not(:disabled) {
+            transform: scale(1.08);
+        }
+        
+        .btn-start {
+            background: linear-gradient(135deg, #00d4ff, #0099cc);
+            color: white;
+        }
+        
+        .btn-start:hover:not(:disabled) {
+            box-shadow: 0 12px 40px rgba(0, 212, 255, 0.6);
+        }
+        
+        .btn-end {
+            background: linear-gradient(135deg, #e94560, #ff6b7a);
+            color: white;
+        }
+        
+        .btn-end:hover:not(:disabled) {
+            box-shadow: 0 12px 40px rgba(233, 69, 96, 0.6);
+        }
+        
+        .btn-large:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        @media (max-width: 480px) {
+            .phone-container {
+                padding: 25px 20px;
+                min-height: 600px;
+            }
+            
+            .avatar {
+                width: 120px;
+                height: 120px;
+                font-size: 60px;
+                margin-bottom: 20px;
+            }
+            
+            .caller-name {
+                font-size: 26px;
+            }
+            
+            .call-duration {
+                font-size: 40px;
+            }
+            
+            .btn-large {
+                width: 100px;
+                height: 100px;
+                font-size: 40px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="phone-container">
+        <div class="call-header">
+            <div class="avatar" id="avatar">☎️</div>
+            <div class="caller-name">Customer Support</div>
+            <div class="call-status" id="status">Ready</div>
+            <div class="call-duration" id="duration"></div>
+            <div class="waveform hidden" id="waveform">
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+            </div>
+        </div>
+        
+        <div class="ticket-preview" id="ticketPreview">
+            <h4>📋 Ticket Information</h4>
+            <div class="ticket-field">
+                <span class="ticket-field-label">Name:</span>
+                <span class="ticket-field-value empty" id="previewName">--</span>
+            </div>
+            <div class="ticket-field">
+                <span class="ticket-field-label">Phone:</span>
+                <span class="ticket-field-value empty" id="previewPhone">--</span>
+            </div>
+            <div class="ticket-field">
+                <span class="ticket-field-label">Email:</span>
+                <span class="ticket-field-value empty" id="previewEmail">--</span>
+            </div>
+            <div class="ticket-field">
+                <span class="ticket-field-label">Issue:</span>
+                <span class="ticket-field-value empty" id="previewIssue">--</span>
+            </div>
+            <div class="ticket-field">
+                <span class="ticket-field-label">Description:</span>
+                <span class="ticket-field-value empty" id="previewDescription">--</span>
+            </div>
+            <div class="ticket-field">
+                <span class="ticket-field-label">Priority:</span>
+                <span class="ticket-field-value empty" id="previewPriority">--</span>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button class="btn-large btn-start" id="startBtn" onclick="startCall()" title="Start Call">Start</button>
+            <button class="btn-large btn-end" id="endBtn" onclick="endCall()" title="End Call" disabled>End</button>
+        </div>
+    </div>
+
+    <script>
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const SpeechSynthesis = window.speechSynthesis;
+        
+        let recognition = null;
+        let isListening = false;
+        let isSpeaking = false;
+        let callActive = false;
+        let callId = null;
+        let callStartTime = null;
+        let durationInterval = null;
+        
+        // Ticket data tracking
+        let ticketData = {
+            name: '',
+            phone: '',
+            email: '',
+            issue: '',
+            description: '',
+            priority: ''
+        };
+        
+        const startBtn = document.getElementById('startBtn');
+        const endBtn = document.getElementById('endBtn');
+        const status = document.getElementById('status');
+        const avatar = document.getElementById('avatar');
+        const waveform = document.getElementById('waveform');
+        const duration = document.getElementById('duration');
+        
+        // Ticket preview elements
+        const previewName = document.getElementById('previewName');
+        const previewPhone = document.getElementById('previewPhone');
+        const previewEmail = document.getElementById('previewEmail');
+        const previewIssue = document.getElementById('previewIssue');
+        const previewDescription = document.getElementById('previewDescription');
+        const previewPriority = document.getElementById('previewPriority');
+        
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = true;  // Show interim results for better feedback
+            recognition.lang = 'en-US';
+            recognition.maxAlternatives = 1;
+        }
+        
+        function updateTicketPreview() {
+            updatePreviewField(previewName, ticketData.name, 'Name');
+            updatePreviewField(previewPhone, ticketData.phone, 'Phone');
+            updatePreviewField(previewEmail, ticketData.email, 'Email');
+            updatePreviewField(previewIssue, ticketData.issue, 'Issue');
+            updatePreviewField(previewDescription, ticketData.description, 'Description');
+            updatePreviewField(previewPriority, ticketData.priority, 'Priority');
+        }
+        
+        function updatePreviewField(element, value, label) {
+            if (value && value.trim()) {
+                element.textContent = value.length > 40 ? value.substring(0, 40) + '...' : value;
+                element.classList.remove('empty');
+            } else {
+                element.textContent = '--';
+                element.classList.add('empty');
+            }
+        }
+        
+        function extractTicketDataFromResponse(response, userMessage) {
+            // Use ticket_data if available (after ticket creation)
+            if (response.ticket_data) {
+                const ticket = response.ticket_data;
+                if (ticket.customer_name) ticketData.name = ticket.customer_name;
+                if (ticket.customer_phone) ticketData.phone = ticket.customer_phone;
+                if (ticket.customer_email) ticketData.email = ticket.customer_email;
+                if (ticket.department) ticketData.issue = ticket.department;
+                if (ticket.title) ticketData.issue = ticket.title;
+                if (ticket.description) ticketData.description = ticket.description;
+                if (ticket.priority) ticketData.priority = ticket.priority;
+            }
+            
+            // Use customer_info and issue_info from API response
+            if (response.customer_info) {
+                // Build full name from first and last name
+                const firstName = response.customer_info.first_name || '';
+                const lastName = response.customer_info.last_name || '';
+                if (firstName || lastName) {
+                    ticketData.name = `${firstName} ${lastName}`.trim();
+                } else if (response.customer_info.name) {
+                    ticketData.name = response.customer_info.name;
+                }
+                if (response.customer_info.phone) ticketData.phone = response.customer_info.phone;
+                if (response.customer_info.email) ticketData.email = response.customer_info.email;
+            }
+            
+            if (response.issue_info) {
+                if (response.issue_info.summary) ticketData.issue = response.issue_info.summary;
+                if (response.issue_info.category) ticketData.issue = response.issue_info.category;
+                if (response.issue_info.description) ticketData.description = response.issue_info.description;
+                if (response.issue_info.type) ticketData.description = response.issue_info.type;
+                if (response.issue_info.priority) ticketData.priority = response.issue_info.priority;
+            }
+            
+            console.log('Extracted Ticket Data:', ticketData);
+            updateTicketPreview();
+        }
+        
+        function startCall() {
+            callActive = true;
+            callStartTime = Date.now();
+            startBtn.disabled = true;
+            endBtn.disabled = false;
+            status.textContent = 'Connecting...';
+            status.style.color = '#ffaa00';
+            avatar.classList.add('active');
+            
+            // Start duration timer
+            durationInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - callStartTime) / 1000);
+                const mins = Math.floor(elapsed / 60);
+                const secs = elapsed % 60;
+                duration.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            }, 1000);
+            
+            // Initialize call
+            initializeCall();
+        }
+        
+        async function initializeCall() {
+            try {
+                // Start call in LangGraph agent
+                const startResponse = await fetch('/api/langgraph/start-call', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                
+                if (!startResponse.ok) {
+                    throw new Error(`Failed to start call: ${startResponse.status}`);
+                }
+                
+                const startData = await startResponse.json();
+                callId = startData.call_id;
+                console.log('Call started with ID:', callId);
+                
+                // Get initial greeting
+                const chatResponse = await fetch('/api/langgraph/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        call_id: callId,
+                        user_message: "Hi"
+                    })
+                });
+                
+                if (!chatResponse.ok) {
+                    throw new Error(`Failed to get greeting: ${chatResponse.status}`);
+                }
+                
+                const chatData = await chatResponse.json();
+                
+                if (!chatData.agent_message) {
+                    throw new Error('No greeting received from agent');
+                }
+                
+                status.textContent = 'Connected';
+                status.style.color = '#00ff00';
+                
+                // Extract initial ticket data from API response
+                extractTicketDataFromResponse(chatData, "Hi");
+                
+                // Agent speaks first
+                await speakAsync(chatData.agent_message);
+                
+                // Start listening for customer response
+                if (recognition && callActive) {
+                    status.textContent = 'Listening...';
+                    status.style.color = '#ff3333';
+                    setTimeout(() => {
+                        if (callActive && recognition) {
+                            recognition.start();
+                        }
+                    }, 800);
+                }
+                
+            } catch (error) {
+                console.error('Call initialization error:', error);
+                status.textContent = 'Connection Failed';
+                status.style.color = '#ff3333';
+                
+                // Retry connection
+                setTimeout(() => {
+                    if (callActive) {
+                        initializeCall();
+                    }
+                }, 2000);
+            }
+        }
+        
+        if (recognition) {
+            recognition.onstart = () => {
+                isListening = true;
+                waveform.classList.remove('hidden');
+                if (!isSpeaking) {
+                    status.textContent = 'Listening...';
+                    status.style.color = '#ff3333';
+                }
+            };
+            
+            let userTranscript = '';
+            let silenceTimeout = null;
+            
+            recognition.onresult = (event) => {
+                // Clear previous timeout
+                if (silenceTimeout) clearTimeout(silenceTimeout);
+                
+                // Collect all results (including interim results for user feedback)
+                let interimTranscript = '';
+                userTranscript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        userTranscript += transcript;
+                    } else {
+                        interimTranscript += transcript;
+                    }
+                }
+                
+                // Show interim results so user knows system is hearing them
+                if (interimTranscript) {
+                    status.textContent = `Hearing: "${interimTranscript}"...`;
+                    status.style.color = '#ffaa00';
+                }
+                
+                console.log('Interim:', interimTranscript);
+                console.log('Final:', userTranscript);
+                
+                // If we have a final result, set a timeout to allow for natural speech pauses
+                // (e.g., customer saying "I'd like to... change my order")
+                if (userTranscript.trim() && userTranscript.trim().length > 1) {
+                    silenceTimeout = setTimeout(() => {
+                        if (recognition && callActive) {
+                            recognition.stop();
+                        }
+                    }, 1500);  // Wait 1.5 seconds of silence before finalizing
+                } else {
+                    // No results yet, wait longer for customer to start speaking
+                    silenceTimeout = setTimeout(() => {
+                        if (recognition && callActive && isListening) {
+                            recognition.stop();
+                        }
+                    }, 5000);  // Wait 5 seconds for customer to start speaking
+                }
+            };
+            
+            recognition.onend = async () => {
+                waveform.classList.add('hidden');
+                isListening = false;
+                
+                if (silenceTimeout) clearTimeout(silenceTimeout);
+                
+                if (!callActive) return;
+                
+                // Process user input or restart listening
+                if (userTranscript.trim() && userTranscript.trim().length > 1) {
+                    status.textContent = 'Processing...';
+                    status.style.color = '#ffaa00';
+                    
+                    try {
+                        const response = await fetch('/api/langgraph/chat', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                call_id: callId,
+                                user_message: userTranscript.trim()
+                            })
+                        });
+                        
+                        if (!response.ok) {
+                            throw new Error(`API error: ${response.status}`);
+                        }
+                        
+                        const data = await response.json();
+                        userTranscript = '';
+                        
+                        // Check if ticket was created and end call
+                        if (data.ticket_created) {
+                            status.textContent = 'Ticket Created ✓';
+                            status.style.color = '#00ff00';
+                            
+                            // Extract and display ticket data
+                            extractTicketDataFromResponse(data, userTranscript);
+                            
+                            // Agent speaks final confirmation
+                            await speakAsync(data.agent_message);
+                            
+                            // End call after a short delay
+                            setTimeout(() => {
+                                endCall();
+                            }, 2000);
+                            return;
+                        }
+                        
+                        if (data.agent_message && data.agent_message.trim()) {
+                            status.textContent = 'Connected';
+                            status.style.color = '#00ff00';
+                            
+                            // Extract and display ticket data from API response
+                            extractTicketDataFromResponse(data, userTranscript);
+                            
+                            // Agent responds
+                            await speakAsync(data.agent_message);
+                            
+                            if (callActive) {
+                                status.textContent = 'Waiting for your response...';
+                                status.style.color = '#00d4ff';
+                                // Give customer time to respond (1.5 seconds pause after agent speaks)
+                                setTimeout(() => {
+                                    if (callActive && recognition) {
+                                        status.textContent = 'Listening...';
+                                        status.style.color = '#ff3333';
+                                        recognition.start();
+                                    }
+                                }, 1500);
+                            }
+                        } else {
+                            throw new Error('No agent message');
+                        }
+                        
+                    } catch (error) {
+                        console.error('Error:', error);
+                        status.textContent = 'Retrying...';
+                        status.style.color = '#ff6666';
+                        
+                        if (callActive) {
+                            setTimeout(() => {
+                                if (callActive && recognition) {
+                                    recognition.start();
+                                }
+                            }, 1000);
+                        }
+                    }
+                } else {
+                    // No speech detected, restart listening quickly
+                    if (callActive) {
+                        setTimeout(() => {
+                            if (callActive && recognition) {
+                                recognition.start();
+                            }
+                        }, 200);
+                    }
+                }
+            };
+            
+            recognition.onerror = (event) => {
+                console.error('Speech error:', event.error);
+                waveform.classList.add('hidden');
+                isListening = false;
+                
+                if (silenceTimeout) clearTimeout(silenceTimeout);
+                
+                if (callActive && event.error !== 'no-speech') {
+                    status.textContent = `Listening...`;
+                    status.style.color = '#ff3333';
+                    setTimeout(() => {
+                        if (callActive && recognition) {
+                            recognition.start();
+                        }
+                    }, 800);
+                }
+            };
+        }
+        
+        function speakAsync(text) {
+            return new Promise((resolve) => {
+                if (!SpeechSynthesis) {
+                    resolve();
+                    return;
+                }
+                
+                SpeechSynthesis.cancel();
+                isSpeaking = true;
+                status.textContent = 'Speaking...';
+                status.style.color = '#0099ff';
+                
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 0.9;
+                utterance.pitch = 1;
+                utterance.volume = 1;
+                
+                let resolved = false;
+                const timeout = setTimeout(() => {
+                    if (!resolved) {
+                        resolved = true;
+                        isSpeaking = false;
+                        resolve();
+                    }
+                }, (text.length / 5) * 1000 + 2000); // Estimated speech duration
+                
+                utterance.onend = () => {
+                    if (!resolved) {
+                        resolved = true;
+                        clearTimeout(timeout);
+                        isSpeaking = false;
+                        resolve();
+                    }
+                };
+                
+                utterance.onerror = () => {
+                    if (!resolved) {
+                        resolved = true;
+                        clearTimeout(timeout);
+                        isSpeaking = false;
+                        resolve();
+                    }
+                };
+                
+                SpeechSynthesis.speak(utterance);
+            });
+        }
+        
+        async function endCall() {
+            callActive = false;
+            startBtn.disabled = false;
+            endBtn.disabled = true;
+            
+            if (durationInterval) clearInterval(durationInterval);
+            if (recognition) recognition.stop();
+            if (SpeechSynthesis) SpeechSynthesis.cancel();
+            
+            waveform.classList.add('hidden');
+            avatar.classList.remove('active');
+            status.textContent = 'Call Ended';
+            status.style.color = '#ff3333';
+            duration.textContent = '';
+            
+            // Clean up call in backend
+            if (callId) {
+                try {
+                    await fetch(`/api/langgraph/end-call/${callId}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' }
+                    });
+                } catch (error) {
+                    console.error('Error ending call:', error);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
