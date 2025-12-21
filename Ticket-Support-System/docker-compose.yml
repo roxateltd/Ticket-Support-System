@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:17-alpine
+    container_name: ticket_postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-husain}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-TT%%oo77}
+      POSTGRES_DB: ${DB_NAME:-ticket}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./POSTGRESQL_SETUP.md:/docker-entrypoint-initdb.d/README.md
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-husain}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ticket_network
+    restart: unless-stopped
+
+  # FastAPI Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ticket_app
+    environment:
+      DATABASE_URL: postgresql://${DB_USER:-husain}:${DB_PASSWORD:-TT%%oo77}@postgres:5432/${DB_NAME:-ticket}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-your-secret-key-change-in-production}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      DEBUG: ${DEBUG:-False}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - ./app:/app/app
+      - ./templates:/app/templates
+      - ./static:/app/static
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ticket_network
+    restart: unless-stopped
+    command: python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Optional: Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: ticket_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - app
+    networks:
+      - ticket_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  ticket_network:
+    driver: bridge

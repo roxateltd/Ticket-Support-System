@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ticket Support System - Welcome</title>
+    <link rel="stylesheet" href="/static/css/main.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            padding: 20px;
+        }
+
+        .auth-container {
+            width: 100%;
+            max-width: 1000px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            align-items: center;
+        }
+
+        @media (max-width: 768px) {
+            .auth-container {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+        }
+
+        .welcome-section {
+            padding: 40px;
+            color: white;
+            text-align: center;
+        }
+
+        .welcome-section h1 {
+            font-size: 42px;
+            margin-bottom: 20px;
+            font-weight: 700;
+        }
+
+        .welcome-section p {
+            font-size: 16px;
+            margin-bottom: 30px;
+            opacity: 0.95;
+            line-height: 1.6;
+        }
+
+        .feature-list {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            text-align: left;
+            margin-top: 40px;
+        }
+
+        .feature-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 15px;
+        }
+
+        .feature-icon {
+            font-size: 24px;
+        }
+
+        .auth-section {
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.98);
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+        }
+
+        .section-header {
+            margin-bottom: 30px;
+        }
+
+        .section-header h2 {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .section-header p {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 0;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .tab-btn {
+            padding: 14px 20px;
+            background: none;
+            border: none;
+            color: #999;
+            font-weight: 600;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s ease;
+            font-size: 14px;
+            flex: 1;
+            text-align: center;
+        }
+
+        .tab-btn.active {
+            color: #007AFF;
+            border-bottom-color: #007AFF;
+        }
+
+        .tab-btn:hover {
+            color: #333;
+        }
+
+        .form-content {
+            display: none;
+        }
+
+        .form-content.active {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 15px;
+            transition: all 0.3s ease;
+            background-color: white;
+            font-family: inherit;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #007AFF;
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1);
+        }
+
+        .form-group input::placeholder {
+            color: #999;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .form-row.full {
+            grid-template-columns: 1fr;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #007AFF 0%, #0051D5 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 15px rgba(0, 122, 255, 0.4);
+            margin-top: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 122, 255, 0.5);
+        }
+
+        .submit-btn:active {
+            transform: translateY(0);
+        }
+
+        .submit-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: none;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .spinner.active {
+            display: inline-block;
+        }
+
+        .message {
+            padding: 12px 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            display: none;
+            border-left: 4px solid;
+        }
+
+        .error-message {
+            background-color: #fee;
+            color: #c33;
+            border-left-color: #c33;
+        }
+
+        .success-message {
+            background-color: #efe;
+            color: #3c3;
+            border-left-color: #3c3;
+        }
+
+        .message.show {
+            display: block;
+        }
+
+        .help-text {
+            font-size: 12px;
+            color: #999;
+            margin-top: 5px;
+        }
+
+        .footer-text {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 13px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-container">
+        <!-- Welcome Section -->
+        <div class="welcome-section">
+            <h1>🎫 Ticket Support</h1>
+            <p>Manage customer support tickets efficiently and professionally</p>
+            <div class="feature-list">
+                <div class="feature-item">
+                    <span class="feature-icon">✓</span>
+                    <span>Fast & secure ticket management</span>
+                </div>
+                <div class="feature-item">
+                    <span class="feature-icon">✓</span>
+                    <span>Team collaboration tools</span>
+                </div>
+                <div class="feature-item">
+                    <span class="feature-icon">✓</span>
+                    <span>Real-time updates</span>
+                </div>
+                <div class="feature-item">
+                    <span class="feature-icon">✓</span>
+                    <span>Multi-department support</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Auth Section -->
+        <div class="auth-section">
+            <div class="section-header">
+                <h2>Welcome</h2>
+                <p>Choose how you want to proceed</p>
+            </div>
+
+            <div id="errorMessage" class="message error-message"></div>
+            <div id="successMessage" class="message success-message"></div>
+
+            <!-- Tabs -->
+            <div class="tabs">
+                <button type="button" class="tab-btn active" data-tab="signin">
+                    Sign In
+                </button>
+                <button type="button" class="tab-btn" data-tab="create-user">
+                    Create User
+                </button>
+                <button type="button" class="tab-btn" data-tab="create-company">
+                    Create Company
+                </button>
+            </div>
+
+            <!-- Sign In Form -->
+            <form id="signinForm" class="form-content active">
+                <div class="form-group">
+                    <label for="signin-username">Username</label>
+                    <input 
+                        type="text" 
+                        id="signin-username" 
+                        name="username" 
+                        required 
+                        placeholder="Enter your username"
+                        autocomplete="username"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="signin-password">Password</label>
+                    <input 
+                        type="password" 
+                        id="signin-password" 
+                        name="password" 
+                        required 
+                        placeholder="Enter your password"
+                        autocomplete="current-password"
+                    >
+                </div>
+
+                <button type="submit" class="submit-btn" id="signinBtn">
+                    <span class="spinner" id="signinSpinner"></span>
+                    <span>Sign In</span>
+                </button>
+
+                <p class="help-text">
+                    💡 Don't have an account? Create one in the tabs above
+                </p>
+            </form>
+
+            <!-- Create User Form -->
+            <form id="createUserForm" class="form-content">
+                <div class="form-group">
+                    <label for="user-username">Username</label>
+                    <input 
+                        type="text" 
+                        id="user-username" 
+                        name="username" 
+                        required 
+                        placeholder="Choose a username"
+                        autocomplete="username"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="user-email">Email</label>
+                    <input 
+                        type="email" 
+                        id="user-email" 
+                        name="email" 
+                        required 
+                        placeholder="your@email.com"
+                        autocomplete="email"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="user-password">Password</label>
+                    <input 
+                        type="password" 
+                        id="user-password" 
+                        name="password" 
+                        required 
+                        placeholder="At least 8 characters"
+                        autocomplete="new-password"
+                    >
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="user-company">Company</label>
+                        <select id="user-company" name="company_id" required>
+                            <option value="">Select company</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="user-department">Department</label>
+                        <select id="user-department" name="department_id" required>
+                            <option value="">Select department</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="user-role">Role</label>
+                    <select id="user-role" name="role">
+                        <option value="Agent">Agent</option>
+                        <option value="Supervisor">Supervisor</option>
+                        <option value="Manager">Manager</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="submit-btn" id="createUserBtn">
+                    <span class="spinner" id="createUserSpinner"></span>
+                    <span>Create User Account</span>
+                </button>
+
+                <p class="help-text">
+                    💡 Make sure your company and department exist first
+                </p>
+            </form>
+
+            <!-- Create Company Form -->
+            <form id="createCompanyForm" class="form-content">
+                <div class="form-group">
+                    <label for="company-name">Company Name</label>
+                    <input 
+                        type="text" 
+                        id="company-name" 
+                        name="name" 
+                        required 
+                        placeholder="Your company name"
+                        autocomplete="organization"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="company-description">Description (Optional)</label>
+                    <input 
+                        type="text" 
+                        id="company-description" 
+                        name="description" 
+                        placeholder="Brief description of your company"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="company-default-dept">Default Department Name</label>
+                    <input 
+                        type="text" 
+                        id="company-default-dept" 
+                        name="default_department" 
+                        required 
+                        placeholder="e.g., Support, Sales, etc."
+                    >
+                </div>
+
+                <button type="submit" class="submit-btn" id="createCompanyBtn">
+                    <span class="spinner" id="createCompanySpinner"></span>
+                    <span>Create Company</span>
+                </button>
+
+                <p class="help-text">
+                    💡 You can add more departments later from the admin panel
+                </p>
+            </form>
+
+            <div class="footer-text">
+                Made with ❤️ for efficient support teams
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const signinForm = document.getElementById('signinForm');
+        const createUserForm = document.getElementById('createUserForm');
+        const createCompanyForm = document.getElementById('createCompanyForm');
+        
+        const signinBtn = document.getElementById('signinBtn');
+        const createUserBtn = document.getElementById('createUserBtn');
+        const createCompanyBtn = document.getElementById('createCompanyBtn');
+        
+        const signinSpinner = document.getElementById('signinSpinner');
+        const createUserSpinner = document.getElementById('createUserSpinner');
+        const createCompanySpinner = document.getElementById('createCompanySpinner');
+        
+        const errorMsg = document.getElementById('errorMessage');
+        const successMsg = document.getElementById('successMessage');
+        
+        const tabButtons = document.querySelectorAll('.tab-btn');
+        const formContents = document.querySelectorAll('.form-content');
+
+        // Check if user is already logged in
+        const token = localStorage.getItem('auth_token');
+        if (token) {
+            window.location.href = '/';
+        }
+
+        // Tab switching
+        tabButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                const tabName = button.getAttribute('data-tab');
+                
+                // Update active button
+                tabButtons.forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                
+                // Update visible form
+                formContents.forEach(form => form.classList.remove('active'));
+                document.getElementById(getFormId(tabName)).classList.add('active');
+                
+                // Clear messages
+                hideMessages();
+            });
+        });
+
+        function getFormId(tabName) {
+            const map = {
+                'signin': 'signinForm',
+                'create-user': 'createUserForm',
+                'create-company': 'createCompanyForm'
+            };
+            return map[tabName];
+        }
+
+        function hideMessages() {
+            errorMsg.classList.remove('show');
+            successMsg.classList.remove('show');
+        }
+
+        function showError(message) {
+            errorMsg.textContent = message;
+            errorMsg.classList.add('show');
+            successMsg.classList.remove('show');
+        }
+
+        function showSuccess(message) {
+            successMsg.textContent = message;
+            successMsg.classList.add('show');
+            errorMsg.classList.remove('show');
+        }
+
+        // Load companies on page load
+        async function loadCompanies() {
+            try {
+                const response = await fetch('/api/companies');
+                const companies = await response.json();
+                const companySelect = document.getElementById('user-company');
+                
+                // Clear existing options and keep only the default one
+                companySelect.innerHTML = '<option value="">Select company</option>';
+                
+                companies.forEach(company => {
+                    const option = document.createElement('option');
+                    option.value = company.id;
+                    option.textContent = company.name;
+                    companySelect.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Error loading companies:', error);
+            }
+        }
+
+        // Load departments when company changes
+        document.getElementById('user-company').addEventListener('change', async (e) => {
+            const companyId = e.target.value;
+            const deptSelect = document.getElementById('user-department');
+            
+            deptSelect.innerHTML = '<option value="">Select department</option>';
+            
+            if (!companyId) return;
+            
+            try {
+                const response = await fetch(`/api/companies/${companyId}/departments`);
+                const departments = await response.json();
+                
+                departments.forEach(dept => {
+                    const option = document.createElement('option');
+                    option.value = dept.id;
+                    option.textContent = dept.name;
+                    deptSelect.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Error loading departments:', error);
+            }
+        });
+
+        // Sign In Handler
+        signinForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            hideMessages();
+            
+            const username = document.getElementById('signin-username').value;
+            const password = document.getElementById('signin-password').value;
+
+            signinBtn.disabled = true;
+            signinSpinner.classList.add('active');
+
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        password: password
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    localStorage.setItem('auth_token', data.access_token);
+                    localStorage.setItem('user', JSON.stringify(data.user));
+                    
+                    showSuccess('✓ Login successful! Redirecting...');
+                    
+                    setTimeout(() => {
+                        window.location.href = '/';
+                    }, 1000);
+                } else {
+                    showError('✗ ' + (data.detail || 'Invalid credentials'));
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                showError('✗ Connection error. Please try again.');
+            } finally {
+                signinBtn.disabled = false;
+                signinSpinner.classList.remove('active');
+            }
+        });
+
+        // Create User Handler
+        createUserForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            hideMessages();
+            
+            const username = document.getElementById('user-username').value;
+            const email = document.getElementById('user-email').value;
+            const password = document.getElementById('user-password').value;
+            const companyId = document.getElementById('user-company').value;
+            const departmentId = document.getElementById('user-department').value;
+            const role = document.getElementById('user-role').value;
+
+            if (!companyId || !departmentId) {
+                showError('✗ Please select both company and department');
+                return;
+            }
+
+            createUserBtn.disabled = true;
+            createUserSpinner.classList.add('active');
+
+            try {
+                const response = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        email: email,
+                        password: password,
+                        role: role,
+                        company_id: parseInt(companyId),
+                        department_id: parseInt(departmentId)
+                    })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showSuccess('✓ Account created! Switching to sign in...');
+                    createUserForm.reset();
+                    
+                    setTimeout(() => {
+                        document.querySelector('[data-tab="signin"]').click();
+                    }, 1500);
+                } else {
+                    showError('✗ ' + (data.detail || 'Registration failed'));
+                }
+            } catch (error) {
+                console.error('Registration error:', error);
+                showError('✗ Connection error. Please try again.');
+            } finally {
+                createUserBtn.disabled = false;
+                createUserSpinner.classList.remove('active');
+            }
+        });
+
+        // Create Company Handler
+        createCompanyForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            hideMessages();
+            
+            const companyName = document.getElementById('company-name').value;
+            const description = document.getElementById('company-description').value;
+            const defaultDept = document.getElementById('company-default-dept').value;
+
+            createCompanyBtn.disabled = true;
+            createCompanySpinner.classList.add('active');
+
+            try {
+                // Create company
+                const companyResponse = await fetch('/api/companies', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: companyName,
+                        description: description || null
+                    })
+                });
+
+                const companyData = await companyResponse.json();
+
+                if (!companyResponse.ok) {
+                    showError('✗ ' + (companyData.detail || 'Failed to create company'));
+                    createCompanyBtn.disabled = false;
+                    createCompanySpinner.classList.remove('active');
+                    return;
+                }
+
+                // Create default department
+                const deptResponse = await fetch(`/api/companies/${companyData.id}/departments`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: defaultDept,
+                        description: null,
+                        company_id: companyData.id
+                    })
+                });
+
+                if (deptResponse.ok) {
+                    showSuccess('✓ Company created successfully! You can now create user accounts.');
+                    createCompanyForm.reset();
+                    
+                    // Reload companies for user creation form
+                    await loadCompanies();
+                    
+                    // Wait longer then set the company and load departments
+                    setTimeout(async () => {
+                        // Set the newly created company as selected
+                        const companySelect = document.getElementById('user-company');
+                        companySelect.value = companyData.id;
+                        
+                        // Load departments for this company directly
+                        try {
+                            const deptFetch = await fetch(`/api/companies/${companyData.id}/departments`);
+                            const departments = await deptFetch.json();
+                            const deptSelect = document.getElementById('user-department');
+                            
+                            // Clear and populate departments
+                            deptSelect.innerHTML = '<option value="">Select department</option>';
+                            if (departments && departments.length > 0) {
+                                departments.forEach(dept => {
+                                    const option = document.createElement('option');
+                                    option.value = dept.id;
+                                    option.textContent = dept.name;
+                                    deptSelect.appendChild(option);
+                                });
+                                console.log(`✓ Loaded ${departments.length} departments for company ${companyData.id}`);
+                            } else {
+                                console.warn(`No departments found for company ${companyData.id}`);
+                            }
+                        } catch (error) {
+                            console.error('Error loading departments:', error);
+                        }
+                        
+                        // Switch to Create User tab
+                        document.querySelector('[data-tab="create-user"]').click();
+                    }, 300);
+                } else {
+                    showError('✗ Company created but department creation failed');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showError('✗ Connection error. Please try again.');
+            } finally {
+                createCompanyBtn.disabled = false;
+                createCompanySpinner.classList.remove('active');
+            }
+        });
+
+        // Load companies on page load
+        loadCompanies();
+    </script>
+</body>
+</html>
