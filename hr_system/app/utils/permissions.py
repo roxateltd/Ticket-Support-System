@@ -1,9 +1,11 @@
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import HRUser
+from app.models import HRUser, APIKey
 from app.utils.security import verify_token
+from datetime import datetime
+from typing import Optional
 import uuid
 
 security = HTTPBearer()
@@ -39,6 +41,59 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
         )
     return user
 
+def get_current_user_or_api_key(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+    x_api_key: Optional[str] = Header(None),
+    db: Session = Depends(get_db)
+) -> HRUser:
+    """Authenticate using either JWT token or API key"""
+    
+    # Try API key first
+    if x_api_key:
+        api_key = db.query(APIKey).filter(
+            APIKey.key == x_api_key,
+            APIKey.is_active == True
+        ).first()
+        
+        if not api_key:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or inactive API key",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        
+        # Check expiration
+        if api_key.expires_at and api_key.expires_at < datetime.utcnow():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="API key has expired",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        
+        # Update last_used_at
+        api_key.last_used_at = datetime.utcnow()
+        db.commit()
+        
+        # Return the associated user
+        user = db.query(HRUser).filter(HRUser.id == api_key.user_id).first()
+        if not user or not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found or inactive",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return user
+    
+    # Fall back to JWT token
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing authentication credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    return get_current_user(credentials, db)
+
 def require_role(required_role: str):
     def role_checker(current_user: HRUser = Depends(get_current_user)):
         if current_user.role.value != required_role:
@@ -55,7 +110,13 @@ require_hr = require_role("hr")
 require_admin = require_role("admin")
 
 # Combined permissions
-def require_hr_or_admin(current_user: HRUser = Depends(get_current_user)):
+def require_hr_or_admin(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+    x_api_key: Optional[str] = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Require HR or Admin role, support both JWT and API key"""
+    current_user = get_current_user_or_api_key(credentials, x_api_key, db)
     if current_user.role.value not in ["hr", "admin"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

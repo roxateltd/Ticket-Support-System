@@ -10,7 +10,7 @@ from slowapi.errors import RateLimitExceeded
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 import time
 from app.database import engine, Base
-from app.routes import auth, employees, tickets, hr_dashboard
+from app.routes import auth, employees, tickets, hr_dashboard, api_keys
 import logging
 import os
 from dotenv import load_dotenv
@@ -115,6 +115,7 @@ async def add_security_headers(request, call_next):
 
 # Include routers
 app.include_router(auth.router, prefix="/auth", tags=["Authentication"])
+app.include_router(api_keys.router, prefix="/api-keys", tags=["API Keys"])
 app.include_router(employees.router, prefix="/employees", tags=["Employees"])
 app.include_router(tickets.router, prefix="/tickets", tags=["Tickets"])
 app.include_router(hr_dashboard.router, prefix="/hr", tags=["HR Dashboard"])
@@ -315,12 +316,11 @@ async def employees_page():
 
                     if (response.ok) {
                         alert('Employee created successfully!');
-                        // Store the new employee ID and redirect to create ticket page
-                        localStorage.setItem('newEmployeeId', data.id);
-                        localStorage.setItem('newEmployeeName', data.first_name + ' ' + data.last_name);
                         hideCreateForm();
-                        // Redirect to create ticket page with new employee pre-selected
-                        window.location.href = '/create-ticket?employeeId=' + data.id;
+                        // Reload the employees list and redirect to dashboard
+                        setTimeout(() => {
+                            window.location.href = '/';
+                        }, 1000);
                     } else {
                         alert('Error: ' + (data.detail || JSON.stringify(data)));
                     }
@@ -899,6 +899,19 @@ async def create_ticket_page():
                         </select>
                     </div>
 
+                    <!-- Department (Handling Department) -->
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Department to Handle Issue *</label>
+                        <select id="department" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="">Select Department</option>
+                            <option value="HR">HR</option>
+                            <option value="Finance">Finance</option>
+                            <option value="IT">IT</option>
+                            <option value="Operations">Operations</option>
+                            <option value="General">General</option>
+                        </select>
+                    </div>
+
                     <!-- Category -->
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-2">Category *</label>
@@ -1010,6 +1023,7 @@ async def create_ticket_page():
                     description: document.getElementById('description').value,
                     created_by_id: document.getElementById('created_by_id').value,
                     priority: document.getElementById('priority').value,
+                    department: document.getElementById('department').value,
                     category: document.getElementById('category').value,
                     status: 'open'
                 };
@@ -1214,9 +1228,9 @@ async def employee_tickets_page():
                     title: document.getElementById('title').value,
                     description: document.getElementById('description').value,
                     priority: document.getElementById('priority').value || 'medium',
+                    department: document.getElementById('department').value || null,
                     job_number: null,
-                    name: null,
-                    department: null
+                    name: null
                 };
 
                 try {
@@ -1378,6 +1392,18 @@ async def employee_tickets_page():
                                 <option value="medium">Medium</option>
                                 <option value="high">High</option>
                                 <option value="urgent">Urgent</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Department to Handle Issue *</label>
+                            <select id="department" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                <option value="">Select Department</option>
+                                <option value="HR">HR</option>
+                                <option value="Finance">Finance</option>
+                                <option value="IT">IT</option>
+                                <option value="Operations">Operations</option>
+                                <option value="General">General</option>
                             </select>
                         </div>
 
@@ -1865,16 +1891,16 @@ async def tickets_page():
                 // Get form values, but if user is an employee, use their own info
                 let jobNumber = document.getElementById('job_number').value || null;
                 let name = document.getElementById('name').value || null;
-                let department = document.getElementById('department').value || null;
+                let department = document.getElementById('department').value || null; // Department to HANDLE the issue
 
-                // If current user is an employee, always use their info
+                // If current user is an employee, always use their info (but keep the handling department from form)
                 if (currentUser && currentUser.role === 'employee') {
                     // Find the current user in the employees list
                     const currentEmployee = allEmployees.find(emp => emp.id === currentUser.id);
                     if (currentEmployee) {
                         jobNumber = currentEmployee.job_number;
                         name = `${currentEmployee.first_name} ${currentEmployee.last_name}`;
-                        department = currentEmployee.department;
+                        // Keep the department selected in the form (which is the handling department, not employee's department)
                     }
                 }
                 
@@ -1884,7 +1910,7 @@ async def tickets_page():
                     priority: document.getElementById('priority').value || 'medium',
                     job_number: jobNumber,
                     name: name,
-                    department: department
+                    department: department  // This is the HANDLING department
                 };
 
                 try {
@@ -2033,10 +2059,15 @@ async def tickets_page():
                         </div>
                         
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-2">Department</label>
-                            <select id="department" 
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Department (To Handle Issue) *</label>
+                            <select id="department" required
                                 class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                                <option value="">Select Department</option>
+                                <option value="">Select Handling Department</option>
+                                <option value="HR">HR</option>
+                                <option value="Finance">Finance</option>
+                                <option value="IT">IT</option>
+                                <option value="Operations">Operations</option>
+                                <option value="General">General</option>
                             </select>
                         </div>
                     </div>

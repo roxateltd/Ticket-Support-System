@@ -1,11 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Header
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_
 from typing import List, Optional
 from app.database import get_db
 from app.models import Ticket, HRUser, Employee
 from app.schemas import TicketCreate, TicketUpdate, TicketResponse, TicketStatus, TicketPriority
-from app.utils.permissions import require_hr_or_admin, get_current_user
+from app.utils.permissions import require_hr_or_admin, get_current_user_or_api_key, get_current_user
 from pydantic import BaseModel
 import uuid
 from datetime import datetime
@@ -44,53 +44,125 @@ def validate_status_transition(current_status: TicketStatus, new_status: TicketS
 async def create_ticket(
     ticket: TicketCreate,
     db: Session = Depends(get_db),
-    current_user: HRUser = Depends(get_current_user)
+    x_api_key: Optional[str] = Header(None),
 ):
-    """Create a new ticket for the current user"""
-    # For employees, use their own ID; for HR/Admin, they need to be linked to an employee
-    if current_user.role.value == "employee":
-        # Find the corresponding employee record by email (user and employee have same email)
-        employee = db.query(Employee).filter(Employee.email == current_user.email).first()
-        if not employee:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Employee record not found with email '{current_user.email}'",
-            )
-        created_by_id = employee.id
-    else:
-        # HR/Admin can create tickets - look up employee by job_number if provided
-        if ticket.job_number:
-            employee = db.query(Employee).filter(Employee.job_number == ticket.job_number).first()
-            if not employee:
+    """Create a new ticket for the current user or via API key"""
+    from app.models import APIKey
+    from datetime import datetime as dt
+    
+    try:
+        current_user = None
+        
+        # If API key is provided, use API key authentication
+        if x_api_key:
+            api_key = db.query(APIKey).filter(
+                APIKey.key == x_api_key,
+                APIKey.is_active == True
+            ).first()
+            
+            if not api_key:
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Employee with job number '{ticket.job_number}' not found",
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or inactive API key",
+                )
+            
+# Check expiration (handle both naive and aware datetimes)
+        if api_key.expires_at:
+            now = dt.utcnow()
+            expires_at = api_key.expires_at
+            # Make both datetimes comparable
+            if expires_at.tzinfo is not None and now.tzinfo is None:
+                # expires_at is aware, make now aware
+                now = now.replace(tzinfo=expires_at.tzinfo)
+            elif expires_at.tzinfo is None and now.tzinfo is not None:
+                # now is aware, make expires_at aware
+                expires_at = expires_at.replace(tzinfo=now.tzinfo)
+            
+            if expires_at < now:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="API key has expired",
+                )
+            
+            # Update last_used_at
+            api_key.last_used_at = dt.utcnow()
+            db.commit()
+            
+            # Get user from API key
+            current_user = db.query(HRUser).filter(HRUser.id == api_key.user_id).first()
+            if not current_user or not current_user.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="User not found or inactive",
                 )
         else:
-            # If no job_number provided, get the first employee
-            employee = db.query(Employee).first()
+            # Use JWT token authentication - requires authorization header
+            from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+            security = HTTPBearer()
+            # Note: This will be called with credentials from the request
+            # For now, raise error if neither API key nor JWT provided
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Missing authentication: provide X-API-Key header or Authorization header",
+            )
+        
+        # For employees, use their own ID; for HR/Admin, they need to be linked to an employee
+        if current_user.role.value == "employee":
+            # Find the corresponding employee record by email (user and employee have same email)
+            employee = db.query(Employee).filter(Employee.email == current_user.email).first()
             if not employee:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No employees found in system",
+                    detail=f"Employee record not found with email '{current_user.email}'",
                 )
-        created_by_id = employee.id
+            created_by_id = employee.id
+        else:
+            # HR/Admin can create tickets - look up employee by job_number if provided
+            if ticket.job_number:
+                employee = db.query(Employee).filter(Employee.job_number == ticket.job_number).first()
+                if not employee:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Employee with job number '{ticket.job_number}' not found",
+                    )
+            else:
+                # If no job_number provided, get the first employee
+                employee = db.query(Employee).first()
+                if not employee:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="No employees found in system",
+                    )
+            created_by_id = employee.id
 
-    # Create new ticket with employee info
-    db_ticket = Ticket(
-        title=ticket.title,
-        description=ticket.description,
-        priority=ticket.priority,
-        created_by_id=created_by_id,
-        status=TicketStatus.OPEN,
-        job_number=employee.job_number,
-        name=f"{employee.first_name} {employee.last_name}",
-        department=employee.department
-    )
-    db.add(db_ticket)
-    db.commit()
-    db.refresh(db_ticket)
-    return db_ticket
+        # Create new ticket with handling department (not employee's department)
+        # Use the department parameter passed in the request
+        handling_department = ticket.department or "General"
+        
+        db_ticket = Ticket(
+            title=ticket.title,
+            description=ticket.description,
+            priority=ticket.priority,
+            created_by_id=created_by_id,
+            status=TicketStatus.OPEN,
+            job_number=employee.job_number,
+            name=f"{employee.first_name} {employee.last_name}",
+            department=handling_department  # Department that will HANDLE the issue
+        )
+        db.add(db_ticket)
+        db.commit()
+        db.refresh(db_ticket)
+        return db_ticket
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error creating ticket: {str(e)}"
+        )
 
 @router.post("/employee/{employee_id}", response_model=TicketResponse)
 async def create_ticket_for_employee(
