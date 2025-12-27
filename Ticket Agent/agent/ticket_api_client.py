@@ -49,8 +49,8 @@ class TicketAPIClient:
     ENDPOINTS = {
         'companies': '/api/companies',
         'departments': '/api/companies/{company_id}/departments',
-        'tickets': '/api/tickets',
-        'auth': '/api/auth/token',
+        'tickets': '/tickets/',  # Updated to match actual backend endpoint
+        'auth': '/auth/login',  # Updated to match actual backend endpoint
     }
     
     def __init__(self, settings: Optional[Settings] = None):
@@ -62,7 +62,6 @@ class TicketAPIClient:
             
         Raises:
             APIConnectionError: If API URL is not configured
-            APIAuthenticationError: If API key is not configured
         """
         self.settings = settings or get_settings()
         self.base_url = self.settings.api.base_url.rstrip('/')
@@ -70,20 +69,14 @@ class TicketAPIClient:
         # Validate required configuration
         if not self.base_url:
             raise APIConnectionError(
-                "API base URL not configured. Set API_BASE_URL in environment."
-            )
-        
-        if not self.settings.api.api_key:
-            raise APIAuthenticationError(
-                "API key not configured. Set API_KEY in environment."
+                "API base URL not configured. Set BASE_URL in environment."
             )
         
         # Setup requests session with retry strategy
         self.session = self._create_session()
-        self._token: Optional[str] = None
-        self._token_expires: Optional[datetime] = None
         
         logger.debug(f"TicketAPIClient initialized with base URL: {self.base_url}")
+        logger.debug(f"No authentication required - direct API calls")
     
     def _create_session(self) -> requests.Session:
         """
@@ -110,25 +103,20 @@ class TicketAPIClient:
     
     def _get_headers(self) -> Dict[str, str]:
         """
-        Get request headers with authentication.
+        Get request headers.
         
         Returns:
-            Dictionary of HTTP headers
+            Dictionary of request headers
         """
         headers = {
             'Content-Type': 'application/json',
-            'User-Agent': f'TicketAgent/1.0'
+            'Accept': 'application/json',
+            'User-Agent': 'TicketAgent/1.0'
         }
-        
-        if self.settings.api.auth_type.lower() == 'bearer':
-            # Use JWT token if available, otherwise use API key
-            if self._token:
-                headers['Authorization'] = f'Bearer {self._token}'
-            else:
-                headers['Authorization'] = f'Bearer {self.settings.api.api_key}'
-        else:  # api_key
+        # Add API key if configured
+        if self.settings.api.api_key:
             headers['X-API-Key'] = self.settings.api.api_key
-        
+            logger.debug("API Key authentication enabled")
         return headers
     
     def _make_request(
@@ -220,38 +208,59 @@ class TicketAPIClient:
             return  # Success
         
         status = response.status_code
+        error_detail = ""
         
-        if status == 401:
+        # Try to extract error detail from response body
+        try:
+            response_body = response.json()
+            if isinstance(response_body, dict):
+                error_detail = response_body.get('detail', str(response_body))
+            else:
+                error_detail = str(response_body)
+        except:
+            error_detail = response.text[:200]  # Fallback to text
+        
+        if status == 400:
+            raise APIRequestError(
+                f"Invalid API request: {error_detail}",
+                details={'status': status, 'response': error_detail}
+            )
+        elif status == 401:
             raise APIAuthenticationError(
                 "API authentication failed. Check API key.",
-                details={'status': status}
+                details={'status': status, 'response': error_detail}
             )
         elif status == 403:
             raise APIAuthenticationError(
                 "API access forbidden. Check permissions.",
-                details={'status': status}
+                details={'status': status, 'response': error_detail}
+            )
+        elif status == 404:
+            raise APIRequestError(
+                f"Resource not found: {error_detail}",
+                details={'status': status, 'response': error_detail}
+            )
+        elif status == 422:
+            raise APIRequestError(
+                f"Validation error: {error_detail}",
+                details={'status': status, 'response': error_detail}
             )
         elif status == 429:
             retry_after = response.headers.get('Retry-After')
             raise APIRateLimitError(
                 "API rate limit exceeded",
                 retry_after=int(retry_after) if retry_after else None,
-                details={'status': status}
-            )
-        elif status == 400:
-            raise APIRequestError(
-                "Invalid API request",
-                details={'status': status, 'response': response.text}
+                details={'status': status, 'response': error_detail}
             )
         elif status >= 500:
             raise APIResponseError(
-                f"API server error: {status}",
-                details={'status': status}
+                f"API server error: {error_detail}",
+                details={'status': status, 'response': error_detail}
             )
         else:
             raise APIResponseError(
-                f"Unexpected API response: {status}",
-                details={'status': status}
+                f"Unexpected API response {status}: {error_detail}",
+                details={'status': status, 'response': error_detail}
             )
     
     # ========================================================================
@@ -357,37 +366,45 @@ class TicketAPIClient:
             if not ticket.customer_name or not ticket.title or not ticket.description:
                 raise APIRequestError("Missing required ticket fields")
             
-            # Prepare request data
+            # Extract job_number from tags (it's stored as "employee:XXXXX" or "job_number:XXXXX")
+            job_number = "unknown"
+            for tag in ticket.tags:
+                if "employee" in tag and len(tag) > len("employee"):
+                    # Extract the actual job number
+                    job_number = tag.replace("employee", "").strip()
+                    break
+            
+            # Prepare request data for HR Support System API
+            # API expects: title, description, priority, job_number, name, department
             payload = {
-                "customer": {
-                    "name": ticket.customer_name,
-                    "email": ticket.customer_email,
-                    "phone": ticket.customer_phone,
-                },
-                "ticket": {
-                    "department_id": ticket.department_id,
-                    "title": ticket.title,
-                    "description": ticket.description,
-                    "priority": ticket.priority,
-                    "tags": ticket.tags or [],
-                    "attachments": ticket.attachments or [],
-                }
+                "title": ticket.title,
+                "description": ticket.description,
+                "priority": ticket.priority,
+                "job_number": job_number,  # Use extracted job number
+                "name": ticket.customer_name,
+                "department": ticket.department_id,
             }
             
-            logger.debug(f"Creating ticket: {ticket.title}")
+            logger.debug(f"Creating ticket with job_number={job_number}: {ticket.title}")
             response = self._make_request('POST', self.ENDPOINTS['tickets'], data=payload)
             
-            # Parse response
-            if isinstance(response, dict) and 'data' in response:
-                response_data = response['data']
-            else:
-                response_data = response
+            # Parse response - API returns the ticket directly
+            response_data = response if isinstance(response, dict) else response.json()
             
             # Ensure datetime is present
             if 'created_at' not in response_data:
                 response_data['created_at'] = datetime.now()
             elif isinstance(response_data['created_at'], str):
-                response_data['created_at'] = datetime.fromisoformat(response_data['created_at'])
+                try:
+                    response_data['created_at'] = datetime.fromisoformat(response_data['created_at'].replace('Z', '+00:00'))
+                except (ValueError, AttributeError):
+                    response_data['created_at'] = datetime.now()
+            
+            # Ensure ticket_id is present (could be 'id', 'ticket_id', or 'reference_number')
+            if 'ticket_id' not in response_data and 'id' in response_data:
+                response_data['ticket_id'] = response_data['id']
+            elif 'ticket_id' not in response_data and 'reference_number' in response_data:
+                response_data['ticket_id'] = response_data['reference_number']
             
             # Ensure status is present
             if 'status' not in response_data:
@@ -408,6 +425,59 @@ class TicketAPIClient:
             raise APIResponseError(
                 f"Failed to parse ticket response: {str(e)}"
             )
+    
+    def create_ticket_direct(self, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """
+        Create a ticket with a direct payload dictionary.
+        
+        Args:
+            payload: Ticket payload with required fields:
+                - title (required): Ticket title
+                - description (required): Ticket description
+                - job_number (required): Employee job number
+                - name (required): Employee name
+                - department (required): Department name
+                - priority (required): Priority level - must be one of: low, medium, high, urgent
+        
+        Returns:
+            Ticket response data
+            
+        Raises:
+            APIConnectionError: Connection failed
+            APIAuthenticationError: Authentication failed
+            APIRequestError: Invalid request data
+            APIResponseError: Invalid response
+        """
+        try:
+            # Validate required fields
+            required_fields = ['title', 'description', 'job_number', 'name', 'department']
+            missing_fields = [f for f in required_fields if not payload.get(f)]
+            
+            if missing_fields:
+                raise APIRequestError(f"Missing required ticket fields: {', '.join(missing_fields)}")
+            
+            # Validate priority against backend schema
+            valid_priorities = ['low', 'medium', 'high', 'urgent']
+            priority = payload.get('priority', 'medium').lower()
+            
+            if priority not in valid_priorities:
+                logger.warning(f"Invalid priority '{priority}', using 'medium'")
+                payload['priority'] = 'medium'
+            else:
+                payload['priority'] = priority
+            
+            logger.debug(f"Creating ticket with payload: {payload}")
+            response = self._make_request('POST', self.ENDPOINTS['tickets'], data=payload)
+            
+            # Parse response - API returns the ticket directly
+            response_data = response if isinstance(response, dict) else response.json()
+            
+            logger.info(f"Ticket created successfully: {response_data.get('id', 'unknown')}")
+            return response_data
+            
+        except Exception as e:
+            logger.error(f"Error creating ticket directly: {str(e)}", exc_info=True)
+            raise
     
     def update_ticket(
         self,

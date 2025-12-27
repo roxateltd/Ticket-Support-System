@@ -1,180 +1,107 @@
-#!/usr/bin/env python3
 """
-Database module for saving tickets to PostgreSQL
+Database module for HR Ticket Agent
+
+Handles saving tickets to the backend via API
 """
 
-import os
-from typing import Optional, Dict, Any
-from datetime import datetime
+import logging
+from typing import Dict, Any, Optional
+from agent.ticket_api_client import TicketAPIClient
+from agent.models import TicketData, PriorityLevel
+from config.settings import get_settings
 
-try:
-    import psycopg2
-    from psycopg2 import sql
-    PSYCOPG2_AVAILABLE = True
-except ImportError:
-    PSYCOPG2_AVAILABLE = False
+logger = logging.getLogger(__name__)
 
 
 class TicketDatabase:
-    """PostgreSQL database handler for tickets"""
+    """Database interface for ticket operations"""
     
     def __init__(self):
-        self.host = os.getenv("DB_HOST", "31.97.217.73")
-        self.port = os.getenv("DB_PORT", "5432")
-        self.database = os.getenv("DB_NAME", "ticket")
-        self.user = os.getenv("DB_USER", "husain")
-        self.password = os.getenv("DB_PASSWORD", "TT%%oo77")
-        self.conn = None
-        self.connected = False
+        self.settings = get_settings()
+        self.api_client = TicketAPIClient(self.settings)
     
-    def connect(self) -> bool:
-        """Establish database connection"""
-        if not PSYCOPG2_AVAILABLE:
-            print("⚠️  psycopg2 not installed. Install with: pip install psycopg2-binary")
-            return False
+    def save_ticket(
+        self,
+        job_number: str,
+        password: str,
+        department: str,
+        title: str,
+        description: str,
+        priority: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Save a ticket to the backend database.
         
-        try:
-            self.conn = psycopg2.connect(
-                host=self.host,
-                port=self.port,
-                database=self.database,
-                user=self.user,
-                password=self.password
-            )
-            self.connected = True
-            print(f"✅ Connected to database: {self.database}")
-            return True
-        except psycopg2.Error as e:
-            print(f"❌ Database connection failed: {str(e)}")
-            self.connected = False
-            return False
-    
-    def create_tables(self) -> bool:
-        """Create tickets table if it doesn't exist"""
-        if not self.connected:
-            if not self.connect():
-                return False
+        Args:
+            job_number: Employee job number
+            password: Employee password
+            department: Department name
+            title: Ticket title
+            description: Ticket description
+            priority: Priority level (low, medium, high, urgent)
         
+        Returns:
+            Ticket response data if successful, None if failed
+        """
         try:
-            cursor = self.conn.cursor()
+            # Normalize priority to lowercase
+            priority_normalized = priority.lower().strip()
             
-            # Create tickets table
-            create_table_query = """
-            CREATE TABLE IF NOT EXISTS tickets (
-                id VARCHAR(50) PRIMARY KEY,
-                subject VARCHAR(255) NOT NULL,
-                priority VARCHAR(50),
-                department VARCHAR(100),
-                description TEXT,
-                customer_name VARCHAR(255),
-                customer_phone VARCHAR(20),
-                customer_email VARCHAR(255),
-                issue_type VARCHAR(100),
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-            """
+            # Map priority values to backend schema: low, medium, high, urgent
+            priority_map = {
+                "low": "low",
+                "medium": "medium",
+                "high": "high",
+                "urgent": "urgent",
+                "critical": "urgent",  # Map critical to urgent
+            }
             
-            cursor.execute(create_table_query)
-            self.conn.commit()
-            cursor.close()
-            print("✅ Tickets table ready")
-            return True
+            # Use mapped priority or raise error if invalid
+            if priority_normalized not in priority_map:
+                logger.warning(f"Invalid priority '{priority}', defaulting to 'medium'")
+                api_priority = "medium"
+            else:
+                api_priority = priority_map[priority_normalized]
             
-        except psycopg2.Error as e:
-            print(f"❌ Error creating table: {str(e)}")
-            return False
-    
-    def save_ticket(self, ticket_data: Dict[str, Any]) -> bool:
-        """Save ticket to database"""
-        if not self.connected:
-            if not self.connect():
-                return False
-        
-        try:
-            cursor = self.conn.cursor()
+            logger.debug(f"Creating ticket with job_number={job_number}, department={department}, priority={api_priority}")
             
-            # Map agent fields to database columns
-            # Note: Agent creates string IDs, but DB uses auto-increment
-            insert_query = sql.SQL("""
-                INSERT INTO tickets 
-                (title, department, description, status, priority, 
-                 customer_name, phone_number, email, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            """)
+            # Prepare payload for backend API - ALL FIELDS REQUIRED
+            # Priority must be one of: low, medium, high, urgent
+            payload = {
+                "title": title,
+                "description": description,
+                "priority": api_priority,  # Use backend schema value
+                "job_number": job_number,  # REQUIRED
+                "name": f"Employee {job_number}",  # REQUIRED
+                "department": department,  # REQUIRED
+            }
             
-            now = datetime.now()
-            values = (
-                ticket_data.get("title"),                                           # title
-                ticket_data.get("department"),                                      # department
-                ticket_data.get("description"),                                     # description
-                "Open",                                                             # status (default: Open)
-                ticket_data.get("priority"),                                        # priority
-                ticket_data.get("customer_name"),                                   # customer_name
-                ticket_data.get("customer_phone"),                                  # phone_number
-                ticket_data.get("customer_email"),                                  # email
-                now,                                                                # created_at
-                now                                                                 # updated_at
-            )
+            logger.debug(f"Creating ticket with payload: {payload}")
             
-            cursor.execute(insert_query, values)
-            self.conn.commit()
-            
-            # Get the auto-generated ID
-            cursor.execute("SELECT lastval()")
-            generated_id = cursor.fetchone()[0]
-            cursor.close()
-            
-            print(f"✅ Ticket saved: #{generated_id} - {ticket_data.get('title')}")
-            return True
-            
-        except psycopg2.Error as e:
-            print(f"❌ Error saving ticket: {str(e)}")
-            self.conn.rollback()
-            return False
-    
-    def get_ticket(self, ticket_id: str) -> Optional[Dict[str, Any]]:
-        """Retrieve ticket from database"""
-        if not self.connected:
-            if not self.connect():
-                return None
-        
-        try:
-            cursor = self.conn.cursor()
-            
-            query = "SELECT * FROM tickets WHERE id = %s"
-            cursor.execute(query, (ticket_id,))
-            
-            result = cursor.fetchone()
-            cursor.close()
+            # Send to backend API
+            logger.info(f"Saving ticket: {title} with priority {api_priority} for employee {job_number}")
+            result = self.api_client.create_ticket_direct(payload)
             
             if result:
-                columns = [desc[0] for desc in cursor.description]
-                return dict(zip(columns, result))
-            
-            return None
-            
-        except psycopg2.Error as e:
-            print(f"❌ Error retrieving ticket: {str(e)}")
-            return None
-    
-    def close(self):
-        """Close database connection"""
-        if self.conn:
-            self.conn.close()
-            self.connected = False
-            print("🔌 Database connection closed")
+                ticket_id = result.get("id") or result.get("ticket_id") or result.get("reference_number", "unknown")
+                logger.info(f"Ticket created successfully: {ticket_id}")
+                return result
+            else:
+                logger.error("Failed to create ticket: API returned no result")
+                return None
+                
+        except Exception as e:
+            logger.error(f"Error saving ticket: {str(e)}", exc_info=True)
+            raise
 
 
 # Singleton instance
-_db_instance: Optional[TicketDatabase] = None
+_ticket_db: Optional[TicketDatabase] = None
 
 
-def get_database() -> TicketDatabase:
-    """Get or create database instance"""
-    global _db_instance
-    if _db_instance is None:
-        _db_instance = TicketDatabase()
-        _db_instance.connect()
-        _db_instance.create_tables()
-    return _db_instance
+def get_ticket_database() -> TicketDatabase:
+    """Get or create ticket database instance"""
+    global _ticket_db
+    if _ticket_db is None:
+        _ticket_db = TicketDatabase()
+    return _ticket_db

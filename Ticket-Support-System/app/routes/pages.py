@@ -30,6 +30,13 @@ async def edit_ticket_page(ticket_id: int):
         return f.read()
 
 
+@router.get("/view-ticket/{ticket_id}", response_class=HTMLResponse)
+async def view_ticket_page(ticket_id: int):
+    """Serve the view ticket page"""
+    with open(TEMPLATE_DIR / "view_ticket.html", "r") as f:
+        return f.read()
+
+
 @router.get("/login", response_class=HTMLResponse)
 async def login_page():
     """Serve the login page"""

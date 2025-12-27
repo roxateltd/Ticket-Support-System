@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field, EmailStr, ValidationError
 
 from langchain_openai import ChatOpenAI
-from agent.database import get_database
+from agent.database import get_ticket_database
 
 load_dotenv()
 

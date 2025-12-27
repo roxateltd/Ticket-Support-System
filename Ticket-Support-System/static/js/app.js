@@ -1,6 +1,19 @@
 // API Configuration and utilities
 const API = {
-    API_BASE_URL: 'http://localhost:8000/api',
+    // Dynamically determine API base URL based on current location
+    API_BASE_URL: (() => {
+        const host = window.location.hostname;
+        const protocol = window.location.protocol;
+        const port = window.location.port;
+        
+        // If on localhost, use the same port (8000 for dev, or whatever is configured)
+        if (host === 'localhost' || host === '127.0.0.1') {
+            return `${protocol}//localhost:${port || '8000'}/api`;
+        }
+        
+        // Otherwise, use the same domain
+        return `${protocol}//${host}/api`;
+    })(),
     
     getHeaders: () => ({
         'Content-Type': 'application/json',

@@ -88,10 +88,17 @@ class TicketStatusUpdate(BaseModel):
         return v
 
 
-class TicketResponse(TicketBase):
-    """Schema for ticket response"""
+class TicketResponse(BaseModel):
+    """Schema for ticket response - no validation for reading"""
     id: int
+    title: str
+    department: str
+    description: str
     status: str
+    customer_name: str
+    phone_number: str
+    email: Optional[str] = None
+    priority: str
     assigned_agent: Optional[int] = None
     created_at: datetime
     updated_at: datetime

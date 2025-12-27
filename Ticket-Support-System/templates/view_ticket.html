@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>View Ticket - Ticket Support System</title>
+    <link rel="stylesheet" href="/static/css/main.css">
+    <style>
+        .ticket-details-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .detail-item {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            border-left: 4px solid #007bff;
+        }
+        
+        .detail-label {
+            font-size: 0.85rem;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+        
+        .detail-value {
+            font-size: 1rem;
+            color: #333;
+            word-break: break-word;
+        }
+        
+        .description-section {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 4px;
+            border: 1px solid #dee2e6;
+        }
+        
+        .description-section h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        
+        .description-text {
+            color: #555;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 30px;
+            flex-wrap: wrap;
+        }
+        
+        .action-buttons .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1rem;
+            text-decoration: none;
+            display: inline-block;
+        }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        
+        .status-open {
+            background-color: #e3f2fd;
+            color: #1976d2;
+        }
+        
+        .status-in-progress {
+            background-color: #fff3e0;
+            color: #f57c00;
+        }
+        
+        .status-resolved {
+            background-color: #e8f5e9;
+            color: #388e3c;
+        }
+        
+        .status-closed {
+            background-color: #f3e5f5;
+            color: #7b1fa2;
+        }
+        
+        .priority-badge {
+            display: inline-block;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        
+        .priority-low {
+            background-color: #e3f2fd;
+            color: #1976d2;
+        }
+        
+        .priority-medium {
+            background-color: #fff3e0;
+            color: #f57c00;
+        }
+        
+        .priority-high {
+            background-color: #ffebee;
+            color: #c62828;
+        }
+        
+        .priority-urgent {
+            background-color: #b71c1c;
+            color: white;
+        }
+        
+        .form-section {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        
+        .form-header {
+            margin-bottom: 30px;
+        }
+        
+        .form-header h2 {
+            margin: 0 0 10px 0;
+        }
+        
+        #ticketInfo {
+            color: #666;
+            font-size: 0.9rem;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #007bff;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="navbar-container">
+            <div class="navbar-brand">
+                <h1>🎫 Ticket Support System</h1>
+            </div>
+            <div class="navbar-menu">
+                <a href="/" class="nav-link">← Back to Dashboard</a>
+                <a href="/add-ticket" class="nav-link btn-primary">+ New Ticket</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container">
+        <section class="form-section">
+            <div class="form-header">
+                <h2>View Support Ticket</h2>
+                <p id="ticketInfo"></p>
+            </div>
+
+            <div id="errorMessage" class="alert alert-error" style="display: none;"></div>
+
+            <div id="loadingIndicator" class="loading" style="display: none;">
+                <div class="spinner"></div>
+                <p>Loading ticket...</p>
+            </div>
+
+            <div id="ticketContent" style="display: none;">
+                <!-- Ticket Details Grid -->
+                <div class="ticket-details-grid">
+                    <div class="detail-item">
+                        <div class="detail-label">Ticket ID</div>
+                        <div class="detail-value" id="ticketId">-</div>
+                    </div>
+
+                    <div class="detail-item">
+                        <div class="detail-label">Status</div>
+                        <div class="detail-value" id="statusDisplay">-</div>
+                    </div>
+
+                    <div class="detail-item">
+                        <div class="detail-label">Priority</div>
+                        <div class="detail-value" id="priorityDisplay">-</div>
+                    </div>
+
+                    <div class="detail-item">
+                        <div class="detail-label">Department</div>
+                        <div class="detail-value" id="departmentDisplay">-</div>
+                    </div>
+
+                    <div class="detail-item">
+                        <div class="detail-label">Customer Name</div>
+                        <div class="detail-value" id="customerName">-</div>
+                    </div>
+
+                    <div class="detail-item">
+                        <div class="detail-label">Phone Number</div>
+                        <div class="detail-value" id="phoneNumber">-</div>
+                    </div>
+
+                    <div class="detail-item">
+                        <div class="detail-label">Email</div>
+                        <div class="detail-value" id="email">-</div>
+                    </div>
+
+                    <div class="detail-item">
+                        <div class="detail-label">Created At</div>
+                        <div class="detail-value" id="createdAt">-</div>
+                    </div>
+                </div>
+
+                <!-- Title -->
+                <div class="detail-item" style="grid-column: 1 / -1;">
+                    <div class="detail-label">Title</div>
+                    <div class="detail-value" id="titleDisplay">-</div>
+                </div>
+
+                <!-- Description -->
+                <div class="description-section">
+                    <h3>Description</h3>
+                    <div class="description-text" id="descriptionDisplay">-</div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="action-buttons">
+                    <a href="/" class="btn btn-secondary">← Back to Dashboard</a>
+                    <button id="editBtn" class="btn btn-primary" onclick="editTicket()">Edit Ticket</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/js/app.js"></script>
+    <script>
+        // Get ticket ID from URL
+        const urlParams = new URLSearchParams(window.location.pathname.split('/').pop());
+        const ticketId = window.location.pathname.split('/').pop();
+
+        // Load ticket data on page load
+        document.addEventListener('DOMContentLoaded', loadTicket);
+
+        async function loadTicket() {
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            const ticketContent = document.getElementById('ticketContent');
+            const errorMessage = document.getElementById('errorMessage');
+
+            loadingIndicator.style.display = 'block';
+            ticketContent.style.display = 'none';
+            errorMessage.style.display = 'none';
+
+            try {
+                const response = await fetch(`${API.API_BASE_URL}/tickets/${ticketId}`, {
+                    method: 'GET',
+                    headers: API.getHeaders(),
+                });
+
+                await API.handleError(response);
+                const ticket = await response.json();
+
+                // Populate ticket details
+                document.getElementById('ticketId').textContent = `#${ticket.id}`;
+                document.getElementById('titleDisplay').textContent = ticket.title;
+                document.getElementById('descriptionDisplay').textContent = ticket.description;
+                document.getElementById('customerName').textContent = ticket.customer_name;
+                document.getElementById('phoneNumber').textContent = ticket.phone_number;
+                document.getElementById('email').textContent = ticket.email || 'N/A';
+                document.getElementById('departmentDisplay').textContent = ticket.department;
+                document.getElementById('createdAt').textContent = API.formatDate(ticket.created_at);
+                
+                // Status badge
+                const statusDisplay = document.getElementById('statusDisplay');
+                statusDisplay.innerHTML = `<span class="status-badge ${API.getStatusClass(ticket.status)}">${ticket.status}</span>`;
+                
+                // Priority badge
+                const priorityDisplay = document.getElementById('priorityDisplay');
+                priorityDisplay.innerHTML = `<span class="priority-badge ${API.getPriorityClass(ticket.priority)}">${ticket.priority}</span>`;
+
+                // Update page title
+                document.title = `Ticket #${ticket.id} - ${ticket.title}`;
+                document.querySelector('.form-header h2').textContent = `Ticket #${ticket.id}: ${ticket.title}`;
+
+                loadingIndicator.style.display = 'none';
+                ticketContent.style.display = 'block';
+            } catch (error) {
+                console.error('Error loading ticket:', error);
+                errorMessage.textContent = `Error loading ticket: ${error.message}`;
+                errorMessage.style.display = 'block';
+                loadingIndicator.style.display = 'none';
+            }
+        }
+
+        function editTicket() {
+            window.location.href = `/edit-ticket/${ticketId}`;
+        }
+    </script>
+</body>
+</html>

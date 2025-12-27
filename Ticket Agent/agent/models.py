@@ -8,7 +8,7 @@ validation throughout the application.
 
 from datetime import datetime
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, EmailStr, Field, validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
 from enum import Enum
 
 
@@ -54,8 +54,7 @@ class Department(BaseModel):
     email: Optional[str] = Field(None, description="Department email")
     phone: Optional[str] = Field(None, description="Department phone")
     
-    class Config:
-        use_enum_values = True
+    model_config = ConfigDict(use_enum_values=True)
 
 
 class Company(BaseModel):
@@ -73,8 +72,7 @@ class Company(BaseModel):
     industry: Optional[str] = Field(None, description="Industry type")
     departments: List[str] = Field(default_factory=list, description="List of department IDs")
     
-    class Config:
-        use_enum_values = True
+    model_config = ConfigDict(use_enum_values=True)
 
 
 # ============================================================================
@@ -96,14 +94,14 @@ class CustomerInfo(BaseModel):
     phone: str = Field(..., min_length=10, max_length=20, description="Customer phone")
     company_id: Optional[str] = Field(None, description="Associated company ID")
     
-    @validator('name')
+    @field_validator('name', mode='before')
     def validate_name(cls, v):
         """Validate customer name"""
         if not v.strip():
             raise ValueError('Name cannot be empty')
         return v.strip()
     
-    @validator('phone')
+    @field_validator('phone', mode='before')
     def validate_phone(cls, v):
         """Validate phone number format (basic validation)"""
         # Remove common formatting characters
@@ -142,22 +140,21 @@ class TicketData(BaseModel):
     tags: List[str] = Field(default_factory=list, description="Tags for categorization")
     attachments: List[str] = Field(default_factory=list, description="Attachment URLs")
     
-    @validator('title')
+    @field_validator('title', mode='before')
     def validate_title(cls, v):
         """Validate ticket title"""
         if not v.strip():
             raise ValueError('Title cannot be empty')
         return v.strip()
     
-    @validator('description')
+    @field_validator('description', mode='before')
     def validate_description(cls, v):
         """Validate ticket description"""
         if not v.strip():
             raise ValueError('Description cannot be empty')
         return v.strip()
     
-    class Config:
-        use_enum_values = True
+    model_config = ConfigDict(use_enum_values=True)
 
 
 class TicketResponse(BaseModel):
@@ -180,11 +177,7 @@ class TicketResponse(BaseModel):
     assigned_to: Optional[str] = Field(None, description="Assigned agent")
     message: str = Field(default="Ticket created successfully", description="Response message")
     
-    class Config:
-        use_enum_values = True
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
+    model_config = ConfigDict(use_enum_values=True, json_encoders={datetime: lambda v: v.isoformat()})
 
 
 # ============================================================================
@@ -271,8 +264,7 @@ class CreateTicketRequest(BaseModel):
     customer: CustomerInfo = Field(..., description="Customer information")
     ticket: TicketData = Field(..., description="Ticket details")
     
-    class Config:
-        use_enum_values = True
+    model_config = ConfigDict(use_enum_values=True)
 
 
 # ============================================================================

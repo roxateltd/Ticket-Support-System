@@ -8,23 +8,19 @@ and configuration management using Pydantic Settings.
 import os
 from typing import List, Optional
 from pydantic_settings import BaseSettings
-from pydantic import Field, validator
+from pydantic import Field, field_validator, ConfigDict
 
 
 class APIConfig(BaseSettings):
     """API Configuration"""
     
     base_url: str = Field(
-        default="https://api.ticketsystem.com",
+        default="http://localhost:8080",
         description="Ticket Support System API base URL"
     )
     api_key: str = Field(
         default="",
-        description="API authentication key"
-    )
-    auth_type: str = Field(
-        default="bearer",
-        description="Authentication type: 'bearer' or 'api_key'"
+        description="API Key for ticket creation"
     )
     timeout: int = Field(
         default=30,
@@ -40,7 +36,7 @@ class APIConfig(BaseSettings):
     )
     
     class Config:
-        env_prefix = "API_"
+        env_prefix = ""  # No prefix - use BASE_URL and API_KEY directly
 
 
 class LLMConfig(BaseSettings):
@@ -283,6 +279,7 @@ class Settings(BaseSettings):
         env_file_encoding = "utf-8"
         case_sensitive = False
         nested_delimiter = "__"
+        extra = "allow"
     
     # Convenience properties for LLM access
     @property
@@ -300,7 +297,7 @@ class Settings(BaseSettings):
         """Get LLM temperature"""
         return self.llm.temperature
     
-    @validator("environment")
+    @field_validator("environment", mode="before")
     def validate_environment(cls, v):
         """Validate environment value"""
         valid_envs = ["development", "staging", "production"]
@@ -308,11 +305,9 @@ class Settings(BaseSettings):
             raise ValueError(f"environment must be one of {valid_envs}")
         return v.lower()
     
-    @validator("debug")
-    def validate_debug(cls, v, values):
-        """Auto-enable debug for development"""
-        if values.get("environment") == "development":
-            return True
+    @field_validator("debug")
+    def validate_debug(cls, v):
+        """Validate debug value"""
         return v
     
     def is_production(self) -> bool:

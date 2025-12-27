@@ -91,10 +91,10 @@ async function loadTickets() {
         params.append('skip', (currentPage - 1) * pageSize);
         params.append('limit', pageSize);
 
-        // If user has a department, filter by that department
-        if (currentUserDepartmentId) {
-            params.append('user_department', currentUserDepartmentId);
-        }
+        // Don't filter by department - show all tickets
+        // if (currentUserDepartmentId) {
+        //     params.append('user_department', currentUserDepartmentId);
+        // }
 
         if (searchInput.value) {
             params.append('search', searchInput.value);
@@ -109,13 +109,20 @@ async function loadTickets() {
             params.append('priority', priorityFilter.value);
         }
 
-        const response = await fetch(`${API.API_BASE_URL}/tickets?${params}`, {
+        const url = `${API.API_BASE_URL}/tickets?${params}`;
+        console.log('Fetching from URL:', url);
+        
+        const response = await fetch(url, {
             method: 'GET',
             headers: API.getHeaders(),
         });
 
         await API.handleError(response);
         const data = await response.json();
+        
+        console.log('API Response:', data);
+        console.log('Tickets array:', data.tickets);
+        console.log('Tickets count:', data.tickets ? data.tickets.length : 0);
 
         displayTickets(data.tickets);
         updatePagination(data.total, data.page, data.page_size);
@@ -170,31 +177,6 @@ function updatePagination(total, page, pageSize) {
 
 // View ticket details
 async function viewTicket(ticketId) {
-    try {
-        const response = await fetch(`${API.API_BASE_URL}/tickets/${ticketId}`, {
-            method: 'GET',
-            headers: API.getHeaders(),
-        });
-
-        await API.handleError(response);
-        const ticket = await response.json();
-
-        // Show ticket details in an alert (simplified for now)
-        alert(`
-Ticket #${ticket.id}
-Title: ${ticket.title}
-Status: ${ticket.status}
-Priority: ${ticket.priority}
-Department: ${ticket.department}
-Customer: ${ticket.customer_name}
-Phone: ${ticket.phone_number}
-Email: ${ticket.email || 'N/A'}
-Description: ${ticket.description}
-Created: ${API.formatDate(ticket.created_at)}
-Updated: ${API.formatDate(ticket.updated_at)}
-        `.trim());
-    } catch (error) {
-        console.error('Error fetching ticket:', error);
-        API.showNotification(`Error fetching ticket: ${error.message}`, 'error');
-    }
+    // Navigate to the view ticket page
+    window.location.href = `/view-ticket/${ticketId}`;
 }
