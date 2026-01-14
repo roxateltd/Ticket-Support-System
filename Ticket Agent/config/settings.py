@@ -147,6 +147,30 @@ class ConversationConfig(BaseSettings):
         env_prefix = "CONVERSATION_"
 
 
+class AWSConfig(BaseSettings):
+    """AWS Configuration for S3 storage"""
+    
+    access_key: str = Field(
+        default="",
+        description="AWS Access Key ID"
+    )
+    secret_key: str = Field(
+        default="",
+        description="AWS Secret Access Key"
+    )
+    region: str = Field(
+        default="us-east-1",
+        description="AWS Region"
+    )
+    s3_bucket_name: str = Field(
+        default="ticket-agent-storage",
+        description="S3 bucket name for storing recordings and transcripts"
+    )
+    
+    class Config:
+        env_prefix = "AWS_"
+
+
 class TicketConfig(BaseSettings):
     """Ticket Creation Configuration"""
     
@@ -272,6 +296,7 @@ class Settings(BaseSettings):
     ticket: TicketConfig = Field(default_factory=TicketConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
+    aws: AWSConfig = Field(default_factory=AWSConfig)
     
     class Config:
         # Load from .env file

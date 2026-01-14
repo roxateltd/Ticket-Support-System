@@ -8,4 +8,4 @@ python-dotenv
 requests
 pydantic
 pydantic-settings
-langchain-openai
+langchain-openaiboto3

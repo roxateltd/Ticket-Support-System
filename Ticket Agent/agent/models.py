@@ -351,6 +351,69 @@ class ConversationContext(BaseModel):
 
 
 # ============================================================================
+# Call Logging Models
+# ============================================================================
+
+class CallStatus(str, Enum):
+    """Call status values"""
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    NO_SHOW = "no_show"
+
+
+class CallRecord(BaseModel):
+    """
+    Call record model for logging agent calls.
+    
+    Attributes:
+        caller_name: Name of the caller/employee
+        caller_job_number: Employee job number
+        duration_seconds: Call duration in seconds
+        status: Call status (completed, failed, cancelled, no_show)
+        recording_url: AWS S3 URL to call recording
+        transcript: Full conversation transcript
+        ticket_id: Optional reference to created ticket
+        call_id: Unique call identifier
+        created_at: When the call started
+        ended_at: When the call ended
+        metadata: Additional call metadata (STT confidence, etc.)
+    """
+    caller_name: str = Field(..., description="Name of the caller")
+    caller_job_number: str = Field(..., description="Employee job number")
+    duration_seconds: int = Field(..., ge=0, description="Call duration in seconds")
+    status: CallStatus = Field(..., description="Call status")
+    recording_url: Optional[str] = Field(None, description="AWS S3 URL to recording")
+    transcript: str = Field(..., description="Full call transcript")
+    ticket_id: Optional[str] = Field(None, description="Associated ticket ID if created")
+    call_id: str = Field(default_factory=lambda: f"call_{datetime.now().timestamp()}", description="Unique call ID")
+    created_at: datetime = Field(default_factory=datetime.now, description="Call start time")
+    ended_at: Optional[datetime] = Field(None, description="Call end time")
+    metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional metadata")
+    
+    model_config = ConfigDict(use_enum_values=True)
+
+
+class CallResponse(BaseModel):
+    """
+    Response model for call creation.
+    
+    Attributes:
+        call_id: Unique call identifier
+        status: HTTP status or operation status
+        message: Status message
+        ticket_id: Associated ticket ID if created
+    """
+    call_id: str = Field(..., description="Call ID")
+    status: str = Field(..., description="Operation status")
+    message: str = Field(..., description="Response message")
+    ticket_id: Optional[str] = Field(None, description="Associated ticket ID")
+    recording_url: Optional[str] = Field(None, description="Recording URL")
+    
+    model_config = ConfigDict(use_enum_values=True)
+
+
+# ============================================================================
 # Validation Utilities
 # ============================================================================
 
