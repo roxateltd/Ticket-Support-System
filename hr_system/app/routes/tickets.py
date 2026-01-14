@@ -66,35 +66,35 @@ async def create_ticket(
                     detail="Invalid or inactive API key",
                 )
             
-# Check expiration (handle both naive and aware datetimes)
-        if api_key.expires_at:
-            now = dt.utcnow()
-            expires_at = api_key.expires_at
-            # Make both datetimes comparable
-            if expires_at.tzinfo is not None and now.tzinfo is None:
-                # expires_at is aware, make now aware
-                now = now.replace(tzinfo=expires_at.tzinfo)
-            elif expires_at.tzinfo is None and now.tzinfo is not None:
-                # now is aware, make expires_at aware
-                expires_at = expires_at.replace(tzinfo=now.tzinfo)
-            
-            if expires_at < now:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="API key has expired",
-                )
-            
-            # Update last_used_at
-            api_key.last_used_at = dt.utcnow()
-            db.commit()
-            
-            # Get user from API key
-            current_user = db.query(HRUser).filter(HRUser.id == api_key.user_id).first()
-            if not current_user or not current_user.is_active:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="User not found or inactive",
-                )
+            # Check expiration (handle both naive and aware datetimes)
+            if api_key.expires_at:
+                now = dt.utcnow()
+                expires_at = api_key.expires_at
+                # Make both datetimes comparable
+                if expires_at.tzinfo is not None and now.tzinfo is None:
+                    # expires_at is aware, make now aware
+                    now = now.replace(tzinfo=expires_at.tzinfo)
+                elif expires_at.tzinfo is None and now.tzinfo is not None:
+                    # now is aware, make expires_at aware
+                    expires_at = expires_at.replace(tzinfo=now.tzinfo)
+                
+                if expires_at < now:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="API key has expired",
+                    )
+                
+                # Update last_used_at
+                api_key.last_used_at = dt.utcnow()
+                db.commit()
+                
+                # Get user from API key
+                current_user = db.query(HRUser).filter(HRUser.id == api_key.user_id).first()
+                if not current_user or not current_user.is_active:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="User not found or inactive",
+                    )
         else:
             # Use JWT token authentication - requires authorization header
             from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials

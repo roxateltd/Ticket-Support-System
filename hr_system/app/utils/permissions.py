@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Optional
 import uuid
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security), db: Session = Depends(get_db)) -> HRUser:
     token = credentials.credentials
@@ -63,12 +63,26 @@ def get_current_user_or_api_key(
             )
         
         # Check expiration
-        if api_key.expires_at and api_key.expires_at < datetime.utcnow():
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="API key has expired",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+        if api_key.expires_at:
+            # Handle both naive and aware datetimes
+            expires_at = api_key.expires_at
+            now = datetime.utcnow()
+            
+            # If expires_at is aware and now is naive, make now aware
+            if expires_at.tzinfo is not None and now.tzinfo is None:
+                from datetime import timezone
+                now = now.replace(tzinfo=timezone.utc)
+            # If expires_at is naive and now is aware, make expires_at aware
+            elif expires_at.tzinfo is None and now.tzinfo is not None:
+                from datetime import timezone
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            
+            if expires_at < now:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="API key has expired",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
         
         # Update last_used_at
         api_key.last_used_at = datetime.utcnow()

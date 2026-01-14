@@ -10,7 +10,8 @@ from slowapi.errors import RateLimitExceeded
 from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 import time
 from app.database import engine, Base
-from app.routes import auth, employees, tickets, hr_dashboard, api_keys
+from app.routes import auth, employees, tickets, hr_dashboard, api_keys, calls
+from app.models import Employee, HRUser, Ticket, APIKey, Call
 import logging
 import os
 from dotenv import load_dotenv
@@ -118,6 +119,7 @@ app.include_router(auth.router, prefix="/auth", tags=["Authentication"])
 app.include_router(api_keys.router, prefix="/api-keys", tags=["API Keys"])
 app.include_router(employees.router, prefix="/employees", tags=["Employees"])
 app.include_router(tickets.router, prefix="/tickets", tags=["Tickets"])
+app.include_router(calls.router, prefix="/calls", tags=["Calls"])
 app.include_router(hr_dashboard.router, prefix="/hr", tags=["HR Dashboard"])
 
 @app.get("/test-auth", response_class=HTMLResponse)
@@ -2283,6 +2285,599 @@ async def tickets_page():
     """
     return HTMLResponse(content=html_content)
 
+@app.get("/calls-page", response_class=HTMLResponse)
+async def calls_page():
+    """Recent calls page for HR/Admin"""
+    html_content = r"""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Recent Calls - HR Support System</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <style>
+            body { background: #f5f5f7; }
+            .apple-card {
+                background: rgba(255, 255, 255, 0.8);
+                border: 1px solid rgba(0, 0, 0, 0.05);
+                backdrop-filter: blur(20px);
+                transition: all 0.3s ease;
+            }
+            .apple-card:hover {
+                background: rgba(255, 255, 255, 0.9);
+                border-color: rgba(0, 0, 0, 0.1);
+                box-shadow: 0 10px 40px rgba(0, 0, 0, 0.06);
+            }
+        </style>
+        <script>
+            let allCalls = [];
+            let currentUser = null;
+
+            window.addEventListener('DOMContentLoaded', function() {
+                const token = localStorage.getItem('token');
+                if (!token) {
+                    alert('Please login first');
+                    window.location.href = '/login';
+                    return;
+                }
+                loadCurrentUser();
+                loadCalls();
+            });
+
+            async function loadCurrentUser() {
+                const token = localStorage.getItem('token');
+                try {
+                    const response = await fetch('/auth/me', {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (response.ok) {
+                        currentUser = await response.json();
+                    }
+                } catch (error) {
+                    console.error('Error loading current user:', error);
+                }
+            }
+
+            async function loadCalls() {
+                const token = localStorage.getItem('token');
+                const callerName = document.getElementById('search-caller').value;
+                const startDate = document.getElementById('start-date').value;
+                const endDate = document.getElementById('end-date').value;
+                
+                try {
+                    let url = `/calls/?skip=0&limit=100`;
+                    
+                    if (callerName) url += `&caller_name=${encodeURIComponent(callerName)}`;
+                    if (startDate) url += `&start_date=${startDate}T00:00:00`;
+                    if (endDate) url += `&end_date=${endDate}T23:59:59`;
+                    
+                    const response = await fetch(url, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (response.status === 401) {
+                        localStorage.removeItem('token');
+                        window.location.href = '/login';
+                        return;
+                    }
+
+                    const data = await response.json();
+                    allCalls = Array.isArray(data) ? data : [];
+                    renderCalls();
+                } catch (error) {
+                    console.error('Error loading calls:', error);
+                    document.getElementById('calls-table').innerHTML = '<tr><td colspan="6" class="px-6 py-4 text-center text-red-500">Error loading calls</td></tr>';
+                }
+            }
+
+            function renderCalls() {
+                const container = document.getElementById('calls-table');
+                
+                if (!allCalls || allCalls.length === 0) {
+                    container.innerHTML = '<tr><td colspan="6" class="px-6 py-4 text-center text-gray-500">No calls found</td></tr>';
+                    return;
+                }
+
+                container.innerHTML = allCalls.map(call => `
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-6 py-4 text-sm text-gray-900">${call.caller_name}</td>
+                        <td class="px-6 py-4 text-sm text-gray-900">${call.caller_job_number}</td>
+                        <td class="px-6 py-4 text-sm text-gray-900">${new Date(call.call_timestamp).toLocaleString()}</td>
+                        <td class="px-6 py-4 text-sm text-gray-900">${formatDuration(call.duration_seconds)}</td>
+                        <td class="px-6 py-4 text-sm">
+                            <span class="px-3 py-1 rounded-full text-xs font-medium ${call.ticket_id ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}">
+                                ${call.ticket_id ? '✓ Ticket Created' : 'No Ticket'}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 text-sm text-right space-x-2">
+                            <button onclick="showCallDetails('${call.id}')" class="text-blue-600 hover:text-blue-900 font-medium">View</button>
+                            <button onclick="showEditCallForm('${call.id}')" class="text-orange-600 hover:text-orange-900 font-medium">Edit</button>
+                            <button onclick="deleteCall('${call.id}')" class="text-red-600 hover:text-red-900 font-medium">Delete</button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            function formatDuration(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}m ${secs}s`;
+            }
+
+            async function showCallDetails(callId) {
+                const token = localStorage.getItem('token');
+                try {
+                    const response = await fetch(`/calls/${callId}`, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (response.ok) {
+                        const call = await response.json();
+                        displayCallModal(call);
+                    }
+                } catch (error) {
+                    alert('Error loading call details: ' + error.message);
+                }
+            }
+
+            function displayCallModal(call) {
+                const modal = document.getElementById('detail-modal');
+                document.getElementById('detail-caller-name').textContent = call.caller_name;
+                document.getElementById('detail-caller-number').textContent = call.caller_job_number;
+                document.getElementById('detail-timestamp').textContent = new Date(call.call_timestamp).toLocaleString();
+                document.getElementById('detail-duration').textContent = formatDuration(call.duration_seconds);
+                document.getElementById('detail-status').textContent = call.status.charAt(0).toUpperCase() + call.status.slice(1);
+                document.getElementById('detail-transcript').textContent = call.transcript || 'No transcript available';
+                
+                if (call.recording_url) {
+                    document.getElementById('detail-recording').innerHTML = `<a href="${call.recording_url}" target="_blank" class="text-blue-600 hover:underline">Listen to Recording</a>`;
+                } else {
+                    document.getElementById('detail-recording').innerHTML = '<span class="text-gray-500">No recording available</span>';
+                }
+                
+                if (call.ticket_id) {
+                    document.getElementById('detail-ticket').innerHTML = `<a href="/ticket/${call.ticket_id}" target="_blank" class="text-blue-600 hover:underline">View Ticket</a>`;
+                } else {
+                    document.getElementById('detail-ticket').innerHTML = '<span class="text-gray-500">No ticket associated</span>';
+                }
+
+                modal.classList.remove('hidden');
+            }
+
+            function closeModal() {
+                document.getElementById('detail-modal').classList.add('hidden');
+            }
+
+            function showCreateCallForm() {
+                document.getElementById('create-modal').classList.remove('hidden');
+                document.getElementById('create-form').reset();
+            }
+
+            function closeCreateModal() {
+                document.getElementById('create-modal').classList.add('hidden');
+            }
+
+            async function createCall(event) {
+                event.preventDefault();
+                const token = localStorage.getItem('token');
+                
+                const formData = {
+                    caller_name: document.getElementById('create-caller-name').value,
+                    caller_number: document.getElementById('create-caller-number').value,
+                    duration_seconds: parseInt(document.getElementById('create-duration').value) || 0,
+                    transcript: document.getElementById('create-transcript').value || null,
+                    recording_url: document.getElementById('create-recording-url').value || null,
+                    status: document.getElementById('create-status').value
+                };
+
+                try {
+                    const response = await fetch('/calls/', {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(formData)
+                    });
+
+                    if (response.ok) {
+                        alert('Call created successfully!');
+                        closeCreateModal();
+                        loadCalls();
+                    } else {
+                        alert('Error creating call: ' + (await response.json()).detail);
+                    }
+                } catch (error) {
+                    alert('Error: ' + error.message);
+                }
+            }
+
+            async function showEditCallForm(callId) {
+                const token = localStorage.getItem('token');
+                try {
+                    const response = await fetch(`/calls/${callId}`, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (response.ok) {
+                        const call = await response.json();
+                        document.getElementById('edit-call-id').value = call.id;
+                        document.getElementById('edit-caller-name').value = call.caller_name;
+                        document.getElementById('edit-caller-number').value = call.caller_job_number;
+                        document.getElementById('edit-duration').value = call.duration_seconds;
+                        document.getElementById('edit-transcript').value = call.transcript || '';
+                        document.getElementById('edit-recording-url').value = call.recording_url || '';
+                        document.getElementById('edit-status').value = call.status;
+                        document.getElementById('edit-modal').classList.remove('hidden');
+                    }
+                } catch (error) {
+                    alert('Error loading call: ' + error.message);
+                }
+            }
+
+            function closeEditModal() {
+                document.getElementById('edit-modal').classList.add('hidden');
+            }
+
+            async function updateCall(event) {
+                event.preventDefault();
+                const token = localStorage.getItem('token');
+                const callId = document.getElementById('edit-call-id').value;
+                
+                const formData = {
+                    caller_name: document.getElementById('edit-caller-name').value,
+                    caller_number: document.getElementById('edit-caller-number').value,
+                    duration_seconds: parseInt(document.getElementById('edit-duration').value) || 0,
+                    transcript: document.getElementById('edit-transcript').value || null,
+                    recording_url: document.getElementById('edit-recording-url').value || null,
+                    status: document.getElementById('edit-status').value
+                };
+
+                try {
+                    const response = await fetch(`/calls/${callId}`, {
+                        method: 'PUT',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(formData)
+                    });
+
+                    if (response.ok) {
+                        alert('Call updated successfully!');
+                        closeEditModal();
+                        loadCalls();
+                    } else {
+                        alert('Error updating call: ' + (await response.json()).detail);
+                    }
+                } catch (error) {
+                    alert('Error: ' + error.message);
+                }
+            }
+
+            async function deleteCall(callId) {
+                if (!confirm('Are you sure you want to delete this call?')) return;
+                
+                const token = localStorage.getItem('token');
+                try {
+                    const response = await fetch(`/calls/${callId}`, {
+                        method: 'DELETE',
+                        headers: {
+                            'Authorization': `Bearer ${token}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (response.ok) {
+                        alert('Call deleted successfully!');
+                        loadCalls();
+                    } else {
+                        alert('Error deleting call');
+                    }
+                } catch (error) {
+                    alert('Error: ' + error.message);
+                }
+            }
+
+            function logout() {
+                localStorage.removeItem('token');
+                localStorage.removeItem('username');
+                window.location.href = '/login';
+            }
+        </script>
+    </head>
+    <body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+        <!-- Navigation -->
+        <nav class="bg-white/90 border-b border-gray-200 sticky top-0 z-50">
+            <div class="max-w-7xl mx-auto px-6 py-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+                            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path>
+                            </svg>
+                        </div>
+                        <h1 class="text-xl font-bold text-gray-900">Recent Calls</h1>
+                    </div>
+                    <button onclick="logout()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">
+                        Logout
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="max-w-7xl mx-auto px-6 py-8">
+            <!-- Header -->
+            <div class="mb-8">
+                <h1 class="text-4xl font-bold text-gray-900 mb-2">Recent Calls</h1>
+                <p class="text-gray-600">View all incoming calls and associated tickets</p>
+            </div>
+
+            <!-- Filters -->
+            <div class="bg-white rounded-2xl shadow-lg p-6 mb-8">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Search by Caller Name</label>
+                        <input type="text" id="search-caller" placeholder="Enter caller name..."
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Start Date</label>
+                        <input type="date" id="start-date"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">End Date</label>
+                        <input type="date" id="end-date"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                </div>
+                <button onclick="loadCalls()" class="mt-4 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    🔍 Search
+                </button>
+                <button onclick="showCreateCallForm()" class="mt-4 ml-4 px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
+                    + Create New Call
+                </button>
+            </div>
+
+            <!-- Calls Table -->
+            <div class="bg-white rounded-2xl shadow-lg overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Caller Name</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Job Number</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date/Time</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Duration</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="calls-table" class="divide-y divide-gray-200">
+                            <tr><td colspan="6" class="px-6 py-4 text-center text-gray-500">Loading calls...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+
+        <!-- Call Details Modal -->
+        <div id="detail-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+                    <h2 class="text-2xl font-bold text-gray-900">Call Details</h2>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+                
+                <div class="p-6 space-y-6">
+                    <div class="grid grid-cols-2 gap-6">
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">Caller Name</label>
+                            <p id="detail-caller-name" class="text-lg font-semibold text-gray-900">-</p>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">Job Number</label>
+                            <p id="detail-caller-number" class="text-lg font-semibold text-gray-900">-</p>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">Date & Time</label>
+                            <p id="detail-timestamp" class="text-lg font-semibold text-gray-900">-</p>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">Duration</label>
+                            <p id="detail-duration" class="text-lg font-semibold text-gray-900">-</p>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">Status</label>
+                            <p id="detail-status" class="text-lg font-semibold text-gray-900">-</p>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">Ticket</label>
+                            <p id="detail-ticket" class="text-lg font-semibold text-gray-900">-</p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-sm font-medium text-gray-500">Recording</label>
+                        <p id="detail-recording" class="text-gray-900">-</p>
+                    </div>
+
+                    <div>
+                        <label class="text-sm font-medium text-gray-500 block mb-2">Transcript</label>
+                        <div class="bg-gray-50 p-4 rounded-lg max-h-60 overflow-y-auto">
+                            <p id="detail-transcript" class="text-gray-900 text-sm whitespace-pre-wrap">No transcript available</p>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-4 pt-6 border-t border-gray-200">
+                        <button onclick="closeModal()" class="flex-1 px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors font-medium">
+                            Close
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Create Call Modal -->
+        <div id="create-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+                    <h2 class="text-2xl font-bold text-gray-900">Create New Call</h2>
+                    <button onclick="closeCreateModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+                
+                <form id="create-form" onsubmit="createCall(event)" class="p-6 space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Caller Name *</label>
+                        <input type="text" id="create-caller-name" required placeholder="Enter caller name"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Job Number *</label>
+                        <input type="text" id="create-caller-number" required placeholder="Enter job number"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Duration (seconds)</label>
+                        <input type="number" id="create-duration" placeholder="0" min="0"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Status *</label>
+                        <select id="create-status" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="completed">Completed</option>
+                            <option value="incoming">Incoming</option>
+                            <option value="answered">Answered</option>
+                            <option value="missed">Missed</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Recording URL</label>
+                        <input type="url" id="create-recording-url" placeholder="https://example.com/recording.wav"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Transcript</label>
+                        <textarea id="create-transcript" rows="4" placeholder="Call transcript..."
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"></textarea>
+                    </div>
+
+                    <div class="flex gap-4 pt-6 border-t border-gray-200">
+                        <button type="button" onclick="closeCreateModal()" class="flex-1 px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors font-medium">
+                            Cancel
+                        </button>
+                        <button type="submit" class="flex-1 px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors font-medium">
+                            Create Call
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Edit Call Modal -->
+        <div id="edit-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
+                    <h2 class="text-2xl font-bold text-gray-900">Edit Call</h2>
+                    <button onclick="closeEditModal()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+                
+                <form id="edit-form" onsubmit="updateCall(event)" class="p-6 space-y-4">
+                    <input type="hidden" id="edit-call-id">
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Caller Name *</label>
+                        <input type="text" id="edit-caller-name" required placeholder="Enter caller name"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Job Number *</label>
+                        <input type="text" id="edit-caller-number" required placeholder="Enter job number"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Duration (seconds)</label>
+                        <input type="number" id="edit-duration" placeholder="0" min="0"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Status *</label>
+                        <select id="edit-status" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                            <option value="completed">Completed</option>
+                            <option value="incoming">Incoming</option>
+                            <option value="answered">Answered</option>
+                            <option value="missed">Missed</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Recording URL</label>
+                        <input type="url" id="edit-recording-url" placeholder="https://example.com/recording.wav"
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">Transcript</label>
+                        <textarea id="edit-transcript" rows="4" placeholder="Call transcript..."
+                            class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"></textarea>
+                    </div>
+
+                    <div class="flex gap-4 pt-6 border-t border-gray-200">
+                        <button type="button" onclick="closeEditModal()" class="flex-1 px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors font-medium">
+                            Cancel
+                        </button>
+                        <button type="submit" class="flex-1 px-6 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg transition-colors font-medium">
+                            Update Call
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html_content)
+
 @app.get("/ticket/{ticket_id}", response_class=HTMLResponse)
 async def ticket_detail_page(ticket_id: str):
     """Individual ticket detail page"""
@@ -2333,6 +2928,9 @@ async def ticket_detail_page(ticket_id: str):
                             </a>
                             <a href="/tickets-page" class="flex items-center gap-3 px-4 py-3 text-sm text-gray-900 hover:bg-gray-50 border-b border-gray-100">
                                 View Tickets
+                            </a>
+                            <a href="/calls-page" class="flex items-center gap-3 px-4 py-3 text-sm text-gray-900 hover:bg-gray-50 border-b border-gray-100">
+                                Recent Calls
                             </a>
                             <a href="/docs" class="flex items-center gap-3 px-4 py-3 text-sm text-gray-900 hover:bg-gray-50 border-b border-gray-100">
                                 API Docs
